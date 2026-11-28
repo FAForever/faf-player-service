@@ -4,10 +4,6 @@
     "config:recommended"
   ],
   "prConcurrentLimit": 10,
-  "ignoreDeps": [
-    "software.amazon.awssdk:s3",
-    "org.springdoc:springdoc-openapi-starter-webmvc-ui"
-  ],
   "packageRules": [
     {
       "matchUpdateTypes": [
