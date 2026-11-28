@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.micrometer.java21)
 
     implementation(libs.jakarta.data.api)
+    annotationProcessor(enforcedPlatform(libs.quarkus.bom))
     annotationProcessor(libs.quarkus.data.processor)
 
     implementation(libs.geoip2)
