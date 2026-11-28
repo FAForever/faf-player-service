@@ -4,11 +4,11 @@ import net.ltgt.gradle.nullaway.nullaway
 
 plugins {
     java
-    id("io.quarkus")
-    id("org.gradlex.extra-java-module-info") version ("1.14.2")
-    id("net.ltgt.errorprone") version ("5.1.0")
-    id("net.ltgt.nullaway") version ("3.0.0")
-    id("com.adarshr.test-logger") version ("4.0.0")
+    alias(libs.plugins.quarkus)
+    alias(libs.plugins.extra.java.module.info)
+    alias(libs.plugins.errorprone)
+    alias(libs.plugins.nullaway)
+    alias(libs.plugins.test.logger)
 }
 
 group = "com.faforever.server"
@@ -20,43 +20,26 @@ repositories {
 }
 
 dependencies {
-    errorprone("com.uber.nullaway:nullaway:0.13.4")
-    errorprone("com.google.errorprone:error_prone_core:2.49.0")
+    errorprone(libs.nullaway)
+    errorprone(libs.errorprone.core)
 
-    implementation(enforcedPlatform("io.quarkus.platform:quarkus-bom:${property("quarkusPlatformVersion")}"))
-    implementation("io.quarkus:quarkus-container-image-docker")
-    implementation("io.quarkus:quarkus-messaging-rabbitmq")
-    implementation("io.quarkus:quarkus-config-yaml")
-    implementation("io.quarkus:quarkus-jdbc-mariadb")
-    implementation("io.quarkus:quarkus-jackson")
-    implementation("io.quarkus:quarkus-scheduler")
-    implementation("io.quarkus:quarkus-hibernate-orm")
-    implementation("io.quarkus:quarkus-data-processor")
-    implementation("io.quarkus:quarkus-arc")
-    implementation("io.quarkus:quarkus-logging-json")
-    implementation("io.quarkus:quarkus-micrometer-registry-prometheus")
-    implementation("io.quarkus:quarkus-smallrye-health")
-    implementation("io.micrometer:micrometer-java21")
+    implementation(enforcedPlatform(libs.quarkus.bom))
+    implementation(libs.bundles.quarkus)
+    implementation(libs.micrometer.java21)
 
-    implementation("jakarta.data:jakarta.data-api")
-    annotationProcessor("io.quarkus:quarkus-data-processor:${property("quarkusPlatformVersion")}")
+    implementation(libs.jakarta.data.api)
+    annotationProcessor(libs.quarkus.data.processor)
 
-    implementation("com.maxmind.geoip2:geoip2:4.4.0")
+    implementation(libs.geoip2)
+    implementation(libs.bundles.jsonschema)
 
-    val jsonSchemaVersion = "5.0.0"
-    implementation("com.github.victools:jsonschema-generator:$jsonSchemaVersion")
-    implementation("com.github.victools:jsonschema-module-jackson:$jsonSchemaVersion")
+    implementation(libs.lombok)
+    annotationProcessor(libs.lombok)
 
-    val lombokVersion = "1.18.42"
-    implementation("org.projectlombok:lombok:$lombokVersion")
-    annotationProcessor("org.projectlombok:lombok:$lombokVersion")
-
-    testImplementation("io.quarkus:quarkus-junit")
-    testImplementation("io.quarkus:quarkus-junit-component")
-    testImplementation("io.quarkus:quarkus-junit-mockito")
-    testImplementation("org.hamcrest:hamcrest")
-    testImplementation("org.skyscreamer:jsonassert:1.5.3")
-    testImplementation("com.networknt:json-schema-validator:3.0.9")
+    testImplementation(libs.bundles.quarkus.test)
+    testImplementation(libs.hamcrest)
+    testImplementation(libs.jsonassert)
+    testImplementation(libs.json.schema.validator)
 }
 
 testlogger {
