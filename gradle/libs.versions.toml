@@ -32,7 +32,7 @@ hamcrest = { module = "org.hamcrest:hamcrest" }
 geoip2 = { module = "com.maxmind.geoip2:geoip2", version = "4.4.0" }
 jsonschema-generator = { module = "com.github.victools:jsonschema-generator", version.ref = "jsonschema-generator" }
 jsonschema-module-jackson = { module = "com.github.victools:jsonschema-module-jackson", version.ref = "jsonschema-generator" }
-lombok = { module = "org.projectlombok:lombok", version = "1.18.42" }
+lombok = { module = "org.projectlombok:lombok", version = "1.18.48" }
 jsonassert = { module = "org.skyscreamer:jsonassert", version = "1.5.3" }
 json-schema-validator = { module = "com.networknt:json-schema-validator", version = "3.0.8" }
 
