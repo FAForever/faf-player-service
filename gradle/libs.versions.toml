@@ -29,7 +29,7 @@ jakarta-data-api = { module = "jakarta.data:jakarta.data-api" }
 hamcrest = { module = "org.hamcrest:hamcrest" }
 
 # Other
-geoip2 = { module = "com.maxmind.geoip2:geoip2", version = "4.4.0" }
+geoip2 = { module = "com.maxmind.geoip2:geoip2", version = "5.3.0" }
 jsonschema-generator = { module = "com.github.victools:jsonschema-generator", version.ref = "jsonschema-generator" }
 jsonschema-module-jackson = { module = "com.github.victools:jsonschema-module-jackson", version.ref = "jsonschema-generator" }
 lombok = { module = "org.projectlombok:lombok", version = "1.18.48" }
