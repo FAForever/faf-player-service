@@ -19,6 +19,8 @@ repositories {
     mavenLocal()
 }
 
+val mockitoAgent = configurations.create("mockitoAgent")
+
 dependencies {
     errorprone(libs.nullaway)
     errorprone(libs.errorprone.core)
@@ -37,6 +39,10 @@ dependencies {
     implementation(libs.lombok)
     annotationProcessor(libs.lombok)
 
+    mockitoAgent(enforcedPlatform(libs.quarkus.bom))
+    mockitoAgent(libs.mockito.core) {
+        isTransitive = false
+    }
     testImplementation(libs.bundles.quarkus.test)
     testImplementation(libs.hamcrest)
     testImplementation(libs.jsonassert)
@@ -66,6 +72,8 @@ nullaway {
 
 tasks.withType<Test> {
     systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
+    val agentPath = mockitoAgent.asPath
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:$agentPath") })
 }
 
 tasks.withType<JavaCompile> {
