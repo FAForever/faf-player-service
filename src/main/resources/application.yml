@@ -31,6 +31,8 @@ faf:
   instance-id: ${HOSTNAME:local}
   minimum-database-version: 143
   default-channel-name: ${DEFAULT_CHANNEL_NAME:#aeolus}
+  lobby-exchange: ${LOBBY_EXCHANGE_NAME:faf-lobby}
+  client-exchange: ${CLIENT_EXCHANGE_NAME:client-message}
 
 mp:
   messaging:
@@ -38,22 +40,22 @@ mp:
       lobby-outbound:
         connector: smallrye-rabbitmq
         exchange:
-          name: client-message
+          name: ${faf.client-exchange}
         default-routing-key: outbound
       lobby-schema-registration:
         connector: smallrye-rabbitmq
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
         default-routing-key: schema.update
       player-session-request:
         connector: smallrye-rabbitmq
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
         default-routing-key: request.player.session
       avatar-updates-out:
         connector: smallrye-rabbitmq
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
         default-routing-key: success.player_avatar.update
     incoming:
       social-inbound:
@@ -63,7 +65,7 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: client-message
+          name: ${faf.client-exchange}
         routing-keys: inbound.faf.social.#
       admin-inbound:
         connector: smallrye-rabbitmq
@@ -72,7 +74,7 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: client-message
+          name: ${faf.client-exchange}
         routing-keys: inbound.faf.admin.#
       player-session-state:
         connector: smallrye-rabbitmq
@@ -81,13 +83,13 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
           durable: true
         routing-keys: player.session.update
       lobby-schema-request:
         connector: smallrye-rabbitmq
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
         queue:
           name: player.schema.request.${faf.instance-id}
           exclusive: true
@@ -96,7 +98,7 @@ mp:
       avatar-updates:
         connector: smallrye-rabbitmq
         exchange:
-          name: faf-lobby
+          name: ${faf.lobby-exchange}
         queue:
           name: player.avatar.updates.${faf.instance-id}
           exclusive: true
