@@ -23,7 +23,15 @@ class SchemaVersionVerifierTest {
 
     @Test
     @TestConfigProperty(key = "faf.minimum-database-version", value = "10")
-    void testValidVersion() {
+    void testSameVersion() {
+        when(schemaVersionRepository.findMaxVersion()).thenReturn(Optional.of("10"));
+
+        assertDoesNotThrow(() -> schemaVersionVerifier.checkMinimumVersion());
+    }
+
+    @Test
+    @TestConfigProperty(key = "faf.minimum-database-version", value = "10")
+    void testLaterVersion() {
         when(schemaVersionRepository.findMaxVersion()).thenReturn(Optional.of("11"));
 
         assertDoesNotThrow(() -> schemaVersionVerifier.checkMinimumVersion());
@@ -31,7 +39,7 @@ class SchemaVersionVerifierTest {
 
     @Test
     @TestConfigProperty(key = "faf.minimum-database-version", value = "10")
-    void testInvalidVersion() {
+    void testEarlierVersion() {
         when(schemaVersionRepository.findMaxVersion()).thenReturn(Optional.of("9"));
 
         assertThrows(IllegalStateException.class, () -> schemaVersionVerifier.checkMinimumVersion());
