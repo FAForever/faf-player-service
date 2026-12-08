@@ -51,12 +51,12 @@ mp:
         connector: smallrye-rabbitmq
         exchange:
           name: ${faf.lobby-exchange}
-        default-routing-key: request.player.session
+        default-routing-key: player.session.request
       avatar-updates-out:
         connector: smallrye-rabbitmq
         exchange:
           name: ${faf.lobby-exchange}
-        default-routing-key: success.player_avatar.update
+        default-routing-key: player_avatar.update.successk
     incoming:
       social-inbound:
         connector: smallrye-rabbitmq
@@ -94,7 +94,7 @@ mp:
           name: player.schema.request.${faf.instance-id}
           exclusive: true
           auto-delete: true
-        routing-keys: request.schema.#
+        routing-keys: schema.request.#
       avatar-updates:
         connector: smallrye-rabbitmq
         exchange:
@@ -103,7 +103,7 @@ mp:
           name: player.avatar.updates.${faf.instance-id}
           exclusive: true
           auto-delete: true
-        routing-keys: success.player_avatar.update
+        routing-keys: success.player_avatar.update, player_avatar.update.success
 
 "%test":
   quarkus:
