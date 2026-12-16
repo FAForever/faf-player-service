@@ -40,7 +40,7 @@ public class JsonConverter implements MessageConverter {
             // The target is a parameterized type for payloads such as Map<String, String>
             JavaType javaType = jsonMapper.constructType(target);
             return in.withPayload(switch (in.getPayload()) {
-                case JsonObject jsonObject -> jsonMapper.convertValue(jsonObject.encode(), javaType);
+                case JsonObject jsonObject -> jsonMapper.convertValue(jsonObject.getMap(), javaType);
                 case byte[] byteArray -> jsonMapper.readValue(byteArray, javaType);
                 case String string -> jsonMapper.readValue(string, javaType);
                 default -> throw new IllegalArgumentException("Unknown payload type");
