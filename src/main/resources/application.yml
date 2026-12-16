@@ -20,13 +20,13 @@ geo-ip:
   database-path: ${GEO_IP_DATABASE_PATH:/geoip/GeoLite2-Country.mmdb}
 
 faf:
-  instance-id: ${HOSTNAME:local}
   minimum-database-version: 143
   default-channel-name: ${DEFAULT_CHANNEL_NAME:#aeolus}
 
 # Shared by the application's channels and the integration test channels
 reference:
   faf:
+    instance-id: ${HOSTNAME:local}
     lobby-exchange: ${LOBBY_EXCHANGE_NAME:faf-lobby}
     client-exchange: ${CLIENT_EXCHANGE_NAME:client-message}
     routing-key:
@@ -69,7 +69,7 @@ mp:
       social-inbound:
         connector: smallrye-rabbitmq
         queue:
-          name: player.message.social.${faf.instance-id}
+          name: player.message.social.${reference.faf.instance-id}
           exclusive: true
           auto-delete: true
         exchange:
@@ -78,7 +78,7 @@ mp:
       admin-inbound:
         connector: smallrye-rabbitmq
         queue:
-          name: player.message.admin.${faf.instance-id}
+          name: player.message.admin.${reference.faf.instance-id}
           exclusive: true
           auto-delete: true
         exchange:
@@ -87,7 +87,7 @@ mp:
       player-session-state:
         connector: smallrye-rabbitmq
         queue:
-          name: player.session.state.${faf.instance-id}
+          name: player.session.state.${reference.faf.instance-id}
           exclusive: true
           auto-delete: true
         exchange:
@@ -99,7 +99,7 @@ mp:
         exchange:
           name: ${reference.faf.lobby-exchange}
         queue:
-          name: player.schema.request.${faf.instance-id}
+          name: player.schema.request.${reference.faf.instance-id}
           exclusive: true
           auto-delete: true
         routing-keys: ${reference.faf.routing-key.schema-request}
@@ -108,7 +108,7 @@ mp:
         exchange:
           name: ${reference.faf.lobby-exchange}
         queue:
-          name: player.avatar.updates.${faf.instance-id}
+          name: player.avatar.updates.${reference.faf.instance-id}
           exclusive: true
           auto-delete: true
         routing-keys: ${reference.faf.routing-key.player-avatar-update},${reference.faf.routing-key.player-avatar-update-legacy}
