@@ -139,9 +139,3 @@ Tests are in `src/test/java/com/faforever/server/`, in the same package as the c
   social, avatar, admin features) in the same change.
 - **Client messages:** when you add or change a message type, update `ClientMessageSerializationTest` and the README's
   feature description.
-
-## Git
-
-- Work on a branch, not `main`. Commit messages are short imperative sentences (for example "Centralize exchange
-  names").
-- Before committing, run `./gradlew build` and make sure it passes. It includes static analysis.
