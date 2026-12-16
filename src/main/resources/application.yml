@@ -9,20 +9,12 @@ quarkus:
     name: faf-player-service
   datasource:
     db-kind: mariadb
-    username: ${DATABASE_USERNAME:faf-player-service}
-    password: ${DATABASE_PASSWORD:banana}
-    jdbc:
-      url: jdbc:mariadb://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:faf_lobby}?ssl=false
   management:
     enabled: true
   http:
     host-enabled: false
-
-rabbitmq-host: ${RABBITMQ_HOST:localhost}
-rabbitmq-port: ${RABBITMQ_PORT:5672}
-rabbitmq-username: ${RABBITMQ_USER:faf-player-service}
-rabbitmq-password: ${RABBITMQ_PASSWORD:banana}
-rabbitmq-virtual-host: ${RABBITMQ_VHOST:/faf-core}
+  test:
+    profile: test,devservices
 
 geo-ip:
   database-path: ${GEO_IP_DATABASE_PATH:/geoip/GeoLite2-Country.mmdb}
@@ -31,8 +23,24 @@ faf:
   instance-id: ${HOSTNAME:local}
   minimum-database-version: 143
   default-channel-name: ${DEFAULT_CHANNEL_NAME:#aeolus}
-  lobby-exchange: ${LOBBY_EXCHANGE_NAME:faf-lobby}
-  client-exchange: ${CLIENT_EXCHANGE_NAME:client-message}
+
+# Shared by the application's channels and the integration test channels
+reference:
+  faf:
+    lobby-exchange: ${LOBBY_EXCHANGE_NAME:faf-lobby}
+    client-exchange: ${CLIENT_EXCHANGE_NAME:client-message}
+    routing-key:
+      lobby-outbound: outbound
+      inbound: inbound.#
+      social-inbound: inbound.faf.social.#
+      admin-inbound: inbound.faf.admin.#
+      schema-update: schema.update
+      schema-request: schema.request.#
+      player-session-request: player.session.request
+      player-session-update: player.session.update
+      player-avatar-update: player_avatar.update.success
+      # Bound as well until every publisher has moved to player-avatar-update
+      player-avatar-update-legacy: success.player_avatar.update
 
 mp:
   messaging:
@@ -40,23 +48,23 @@ mp:
       lobby-outbound:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.client-exchange}
-        default-routing-key: outbound
+          name: ${reference.faf.client-exchange}
+        default-routing-key: ${reference.faf.routing-key.lobby-outbound}
       lobby-schema-registration:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.lobby-exchange}
-        default-routing-key: schema.update
+          name: ${reference.faf.lobby-exchange}
+        default-routing-key: ${reference.faf.routing-key.schema-update}
       player-session-request:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.lobby-exchange}
-        default-routing-key: player.session.request
+          name: ${reference.faf.lobby-exchange}
+        default-routing-key: ${reference.faf.routing-key.player-session-request}
       avatar-updates-out:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.lobby-exchange}
-        default-routing-key: player_avatar.update.successk
+          name: ${reference.faf.lobby-exchange}
+        default-routing-key: ${reference.faf.routing-key.player-avatar-update}
     incoming:
       social-inbound:
         connector: smallrye-rabbitmq
@@ -65,8 +73,8 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: ${faf.client-exchange}
-        routing-keys: inbound.faf.social.#
+          name: ${reference.faf.client-exchange}
+        routing-keys: ${reference.faf.routing-key.social-inbound}
       admin-inbound:
         connector: smallrye-rabbitmq
         queue:
@@ -74,8 +82,8 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: ${faf.client-exchange}
-        routing-keys: inbound.faf.admin.#
+          name: ${reference.faf.client-exchange}
+        routing-keys: ${reference.faf.routing-key.admin-inbound}
       player-session-state:
         connector: smallrye-rabbitmq
         queue:
@@ -83,32 +91,51 @@ mp:
           exclusive: true
           auto-delete: true
         exchange:
-          name: ${faf.lobby-exchange}
+          name: ${reference.faf.lobby-exchange}
           durable: true
-        routing-keys: player.session.update
+        routing-keys: ${reference.faf.routing-key.player-session-update}
       lobby-schema-request:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.lobby-exchange}
+          name: ${reference.faf.lobby-exchange}
         queue:
           name: player.schema.request.${faf.instance-id}
           exclusive: true
           auto-delete: true
-        routing-keys: schema.request.#
+        routing-keys: ${reference.faf.routing-key.schema-request}
       avatar-updates:
         connector: smallrye-rabbitmq
         exchange:
-          name: ${faf.lobby-exchange}
+          name: ${reference.faf.lobby-exchange}
         queue:
           name: player.avatar.updates.${faf.instance-id}
           exclusive: true
           auto-delete: true
-        routing-keys: success.player_avatar.update, player_avatar.update.success
+        routing-keys: ${reference.faf.routing-key.player-avatar-update},${reference.faf.routing-key.player-avatar-update-legacy}
+
+# Not set for devservices: Dev Services only start when these are unset
+"%prod,tiltservices":
+  quarkus:
+    datasource:
+      username: ${DATABASE_USERNAME:faf-player-service}
+      password: ${DATABASE_PASSWORD:banana}
+      jdbc:
+        url: jdbc:mariadb://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:faf_lobby}?ssl=false
+  rabbitmq-host: ${RABBITMQ_HOST:localhost}
+  rabbitmq-port: ${RABBITMQ_PORT:5672}
+  rabbitmq-username: ${RABBITMQ_USER:faf-player-service}
+  rabbitmq-password: ${RABBITMQ_PASSWORD:banana}
+  rabbitmq-virtual-host: ${RABBITMQ_VHOST:/faf-core}
 
 "%test":
   quarkus:
     scheduler:
       enabled: false
+    datasource:
+      jdbc:
+        additional-jdbc-properties:
+          # TestDatabase runs each SQL script as one statement
+          allowMultiQueries: true
     log:
       console:
         json:
@@ -116,6 +143,51 @@ mp:
       category:
         "com.faforever":
           level: DEBUG
+  mp:
+    messaging:
+      # Channels of RabbitMQTestClient. They declare the application's exchanges, so they need the same settings.
+      incoming:
+        test-lobby-messages:
+          connector: smallrye-rabbitmq
+          exchange:
+            durable: true
+            name: ${reference.faf.lobby-exchange}
+          queue:
+            durable: false
+            auto-delete: true
+            exclusive: true
+          routing-keys: "#"
+        test-client-messages:
+          connector: smallrye-rabbitmq
+          exchange:
+            durable: true
+            name: ${reference.faf.client-exchange}
+          queue:
+            durable: false
+            auto-delete: true
+            exclusive: true
+          routing-keys: "#"
+      outgoing:
+        test-lobby:
+          connector: smallrye-rabbitmq
+          exchange:
+            durable: true
+            name: ${reference.faf.lobby-exchange}
+        test-client:
+          connector: smallrye-rabbitmq
+          exchange:
+            durable: true
+            name: ${reference.faf.client-exchange}
+
+"%devservices":
+  quarkus:
+    devservices:
+      enabled: true
+    # The schema comes from faf-db-migrations; Hibernate would otherwise drop and recreate it on a Dev Services database
+    hibernate-orm:
+      schema-management:
+        strategy: none
+  rabbitmq-virtual-host: /
 
 "%dev":
   quarkus:

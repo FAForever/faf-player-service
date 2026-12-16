@@ -29,6 +29,7 @@ player state** (online status, active sessions, leaderboard ratings, avatars, co
   - [Administration & Moderation](#administration--moderation)
 - [Technology Stack](#technology-stack)
 - [Configuration](#configuration)
+    - [Profiles](#profiles)
   - [Environment Variables](#environment-variables)
   - [Database Version Check](#database-version-check)
 - [Building & Running](#building--running)
@@ -78,14 +79,14 @@ The player service operates as an event-driven service powered by **Quarkus** an
 |                                                              v                   |
 |   +-----------------------+     Dispatches   +-------------------------------+   |
 |   |    SocialHandler /    | -------------->  | Outbound Lobby Message Queue  |   |
-|   |     AdminHandler      |                  | (lobby-message-outbound)      |   |
+|   |     AdminHandler      |                  | (lobby-outbound channel)      |   |
 |   +-----------------------+                  +---------------+---------------+   |
 +--------------------------------------------------------------|-------------------+
                                                                |
                                                                v
                                                     +--------------------+
-                                                    |  RabbitMQ Exchange |
-                                                    | (to Lobby Clients) |
+                                                    |  client-message    |
+                                                    | exchange (clients) |
                                                     +--------------------+
 ```
 
@@ -121,9 +122,10 @@ If the file is not present, all players will have an empty country.
 ### Session Synchronization
 
 - **Startup Recovery**: On service startup, `PlayerTracker` sends a session inquiry over `player-session-request`
-  (`lobby-session-request` exchange), with `reply-to` set to this instance's `player-session-state` queue, so the lobby
-  gateway reports all currently active client sessions.
-- **Session Registration**: Listens on `player-session-state` (`lobby-session-state` exchange) for:
+  (`faf-lobby` exchange, routing key `player.session.request`), with `reply-to` set to this instance's
+  `player-session-state` queue, so the lobby gateway reports all currently active client sessions.
+- **Session Registration**: Listens on `player-session-state` (`faf-lobby` exchange, routing key
+  `player.session.update`) for:
     - `new`: A new client connection. Sends the session its welcome messages (`welcome` / `LoginSuccessResponse`,
       `social` / `SocialInfo`, and a full `player_info` / `PlayerInfoList` of all online players) and marks the player
       as dirty for broadcast.
@@ -144,36 +146,46 @@ their current state.
 A scheduled task runs every second (`sendUpdateForDirtyPlayers`):
 
 1. Takes an immutable snapshot of the dirty `PlayerInfo` entries.
-2. Publishes them as a single `player_info` (`SocialMessage.PlayerInfoList`) broadcast message to
-   `lobby-message-outbound`.
+2. Publishes them as a single `player_info` (`SocialMessage.PlayerInfoList`) broadcast message on `lobby-outbound`
+   (`client-message` exchange).
 3. Removes the sent entries from the dirty set.
 
 ---
 
 ## RabbitMQ Messaging & Client Communication
 
-The service uses RabbitMQ via SmallRye Reactive Messaging to ingest client commands and forward responses.
+The service uses RabbitMQ via SmallRye Reactive Messaging to ingest client commands and forward responses. All channels
+use one of two topic exchanges:
+
+- **`faf-lobby`** (`reference.faf.lobby-exchange`, `LOBBY_EXCHANGE_NAME`): traffic between backend services (session
+  state, session requests, schemas, avatar updates).
+- **`client-message`** (`reference.faf.client-exchange`, `CLIENT_EXCHANGE_NAME`): messages from clients (routing keys
+  starting with `inbound.`) and messages for clients (routing key `outbound`).
+
+The exchange names, routing keys and binding patterns (`reference.faf.routing-key`) are defined once under
+`reference.faf` in `application.yml`, and both the application's channels and the integration test channels refer to
+them.
 
 ### Inbound Channels
 
 All inbound queues are exclusive, auto-delete queues suffixed with the instance ID (`faf.instance-id`, from `HOSTNAME`).
 
-| Channel                | Exchange                | Queue                                  | Routing Key                    | Description                                                          |
-|:-----------------------|:------------------------|:---------------------------------------|:-------------------------------|:---------------------------------------------------------------------|
-| `player-session-state` | `lobby-session-state`   | `player.session.state.${instance-id}`  | –                              | Ingests session lifecycle events (`new`, `existing`, `gone`).        |
-| `social-inbound`       | `lobby-message-inbound` | `player.message.social.${instance-id}` | `lobby.social.#`               | Client social requests (`social_add`, `social_remove`, `avatar`).    |
-| `admin-inbound`        | `lobby-message-inbound` | `player.message.admin.${instance-id}`  | `lobby.admin.#`                | Privileged `admin` requests (`broadcast`, `closelobby`, `closeFA`).  |
-| `avatar-updates`       | `faf-lobby`             | `player.avatar.updates.${instance-id}` | `success.player_avatar.update` | Avatar selection changes from any player service instance.           |
-| `lobby-schema-request` | `lobby-schema-request`  | `player.schema.request.${instance-id}` | –                              | Requests to resend the JSON message schemas to the `reply-to` queue. |
+| Channel                | Exchange         | Queue                                  | Routing Key                                                    | Description                                                                                                                                      |
+|:-----------------------|:-----------------|:---------------------------------------|:---------------------------------------------------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `player-session-state` | `faf-lobby`      | `player.session.state.${instance-id}`  | `player.session.update`                                        | Ingests session lifecycle events (`new`, `existing`, `gone`).                                                                                    |
+| `social-inbound`       | `client-message` | `player.message.social.${instance-id}` | `inbound.faf.social.#`                                         | Client social requests (`social_add`, `social_remove`, `avatar`).                                                                                |
+| `admin-inbound`        | `client-message` | `player.message.admin.${instance-id}`  | `inbound.faf.admin.#`                                          | Privileged `admin` requests (`broadcast`, `closelobby`, `closeFA`).                                                                              |
+| `avatar-updates`       | `faf-lobby`      | `player.avatar.updates.${instance-id}` | `player_avatar.update.success`, `success.player_avatar.update` | Avatar selection changes from any player service instance. The second key is the legacy one, bound until every publisher has moved to the first. |
+| `lobby-schema-request` | `faf-lobby`      | `player.schema.request.${instance-id}` | `schema.request.#`                                             | Requests to resend the JSON message schemas to the `reply-to` queue.                                                                             |
 
 ### Outbound Channels
 
-| Channel                     | Exchange                 | Description                                                                                                                |
-|:----------------------------|:-------------------------|:---------------------------------------------------------------------------------------------------------------------------|
-| `lobby-outbound`            | `lobby-message-outbound` | Outbound messages destined for clients (targeted by session, player ID, or broadcast).                                     |
-| `lobby-schema-registration` | `lobby-schema-register`  | Publishes generated JSON schemas for client and server commands.                                                           |
-| `player-session-request`    | `lobby-session-request`  | Requests an active session dump from the lobby gateway during startup (`reply-to` is this instance's session state queue). |
-| `avatar-updates-out`        | `faf-lobby`              | Publishes persistent avatar selection events with routing key `success.player_avatar.update`.                              |
+| Channel                     | Exchange         | Routing Key                    | Description                                                                                                                |
+|:----------------------------|:-----------------|:-------------------------------|:---------------------------------------------------------------------------------------------------------------------------|
+| `lobby-outbound`            | `client-message` | `outbound`                     | Outbound messages destined for clients (targeted by session, player ID, or broadcast).                                     |
+| `lobby-schema-registration` | `faf-lobby`      | `schema.update`                | Publishes generated JSON schemas for client and server commands.                                                           |
+| `player-session-request`    | `faf-lobby`      | `player.session.request`       | Requests an active session dump from the lobby gateway during startup (`reply-to` is this instance's session state queue). |
+| `avatar-updates-out`        | `faf-lobby`      | `player_avatar.update.success` | Publishes persistent avatar selection events.                                                                              |
 
 ### Message Routing & Targeting
 
@@ -198,8 +210,13 @@ and generates a draft 2020-12 JSON schema per command using the Victools Schema 
 | `SocialMessage.Server`     | outbound  | `social`     |
 | `AdminMessage.Server`      | outbound  | `admin`      |
 
-The schemas are published to the schema registry exchange (`lobby-schema-register`) on startup, and resent directly to
-the `reply-to` queue whenever a request arrives on `lobby-schema-request`.
+Objects don't allow properties beyond those in the schema, except maps (such as a player's `ratings`), which allow any
+key with values of the map's type. Methods that add a property with `@JsonProperty` (such as `autojoin` and `power` on
+`social`) appear under that name; record accessors are covered by the record's fields. `LobbySchemaRegistrarTest`
+checks that the messages the service sends and accepts match these schemas.
+
+The schemas are published on `faf-lobby` with routing key `schema.update` on startup, and resent directly to the
+`reply-to` queue (through the default exchange) whenever a request arrives on `lobby-schema-request`.
 
 ---
 
@@ -242,7 +259,7 @@ are logged and ignored.
 
 ## Technology Stack
 
-- **Runtime / Framework**: [Quarkus](https://quarkus.io/) 4 (currently `4.0.0.Beta1`) with Java 25 & Virtual Threads
+- **Runtime / Framework**: [Quarkus](https://quarkus.io/) 4 (currently `4.0.1`) with Java 25 & Virtual Threads
   (`@RunOnVirtualThread`)
 - **Messaging**: RabbitMQ via SmallRye Reactive Messaging (`quarkus-messaging-rabbitmq`)
 - **Persistence**: MariaDB via Hibernate ORM with Jakarta Data repositories (`quarkus-hibernate-orm`,
@@ -253,12 +270,26 @@ are logged and ignored.
 - **Observability**: Micrometer with Prometheus registry (`quarkus-micrometer-registry-prometheus`), SmallRye Health
   checks, and JSON logging (`quarkus-logging-json`)
 - **Code Quality**: Lombok, Error Prone with NullAway (JSpecify mode)
+- **Testing**: JUnit 5, Mockito, Hamcrest, JSONAssert, Quarkus component tests, and `@QuarkusTest` integration tests
+  against MariaDB and RabbitMQ from Quarkus Dev Services (Testcontainers)
 
 ---
 
 ## Configuration
 
 Configuration is managed via `application.yml` and can be overridden using environment variables.
+
+### Profiles
+
+| Profile        | Used by                                                                       | Effect                                                                                                                    |
+|:---------------|:------------------------------------------------------------------------------|:--------------------------------------------------------------------------------------------------------------------------|
+| `prod`         | the packaged application                                                      | Connects to MariaDB and RabbitMQ using the environment variables below.                                                   |
+| `tiltservices` | `./gradlew quarkusDev` (default: `dev,tiltservices`)                          | Same connection settings as `prod`, for the services of the FAForever gitops-stack Tilt setup.                            |
+| `devservices`  | tests (`test,devservices`), or `quarkusDev -Dquarkus.profile=dev,devservices` | Starts MariaDB and RabbitMQ containers with Quarkus Dev Services (Docker required). Hibernate does not manage the schema. |
+| `dev`          | `./gradlew quarkusDev`                                                        | Plain-text DEBUG logging for `com.faforever` and SmallRye messaging, SQL logging.                                         |
+| `test`         | `./gradlew test`                                                              | Disables the scheduler and defines the channels of the integration test client.                                           |
+
+The connection settings are only set for `prod` and `tiltservices`, because Dev Services only start when they are unset.
 
 ### Environment Variables
 
@@ -277,6 +308,8 @@ Configuration is managed via `application.yml` and can be overridden using envir
 | `HOSTNAME`             | `local`                        | Unique instance identifier (`faf.instance-id`) used for queue naming |
 | `GEO_IP_DATABASE_PATH` | `/geoip/GeoLite2-Country.mmdb` | Path to the GeoLite2 Country database                                |
 | `DEFAULT_CHANNEL_NAME` | `#aeolus`                      | Chat channel every player autojoins                                  |
+| `LOBBY_EXCHANGE_NAME`  | `faf-lobby`                    | Exchange for messages between backend services                       |
+| `CLIENT_EXCHANGE_NAME` | `client-message`               | Exchange for messages from and to clients                            |
 
 ### Database Version Check
 
@@ -290,8 +323,9 @@ On startup the service reads the version of the latest successful migration from
 ### Prerequisites
 
 - **Java 25+** (e.g., Eclipse Temurin JDK 25)
-- **MariaDB** with the FAF database schema and **RabbitMQ**. Quarkus Dev Services are disabled, so both must be provided
-  (see [Local Environment](#local-environment)).
+- **MariaDB** with the FAF database schema and **RabbitMQ**, either from the gitops-stack (see
+  [Local Environment](#local-environment)) or as containers started by Quarkus Dev Services, which need **Docker**.
+- **Docker** to run the full test suite and `./gradlew build`.
 
 ### Local Environment
 
@@ -303,18 +337,43 @@ service as local.
 
 ### Development Mode
 
-Run Quarkus live-coding development mode with:
+Run Quarkus live-coding development mode against the gitops-stack Tilt services (profiles `dev,tiltservices`):
 
 ```bash
 ./gradlew quarkusDev
 ```
 
+To run without the gitops-stack, start MariaDB and RabbitMQ containers with Dev Services instead (Docker required):
+
+```bash
+./gradlew quarkusDev -Dquarkus.profile=dev,devservices
+```
+
+The Dev Services database is empty, so the service refuses to start until the FAF schema has been migrated into it
+(see [Database Version Check](#database-version-check)).
+
 ### Running Tests
 
-Execute test suites (the scheduler is disabled in the test profile):
+The tests consist of:
+
+- **Component tests** (`@QuarkusComponentTest`): test single beans with mocked collaborators and need no external
+  services.
+- **Integration tests** (`@QuarkusTest`, package `integration`, tagged `integration`): run the whole application with
+  the `test,devservices` profiles against MariaDB and RabbitMQ containers started by Quarkus Dev Services.
+  `FafDbMigrationResource` migrates the database with the `faforever/faf-db-migrations` image first and loads the
+  shared test data from `src/test/resources/db/integration-test-data.sql`, and
+  `RabbitMQTestClient` plays the lobby gateway and other services on the application's exchanges.
+
+The scheduler is disabled in the test profile. Run all tests (Docker required):
 
 ```bash
 ./gradlew test
+```
+
+Run only the tests that need no Docker:
+
+```bash
+./gradlew test -PskipIntegrationTests
 ```
 
 ### Packaging & Docker

@@ -65,12 +65,12 @@ public class GeoIpService {
             return "";
         }
 
-        if (country == null || country.getCountry() == null || country.getCountry().getIsoCode() == null) {
+        if (country == null || country.country() == null || country.country().isoCode() == null) {
             LOG.warn("Unable to identify country for ip address {}", ipAddress);
             return "";
         }
 
-        String countryCode = country.getCountry().getIsoCode();
+        String countryCode = country.country().isoCode();
         LOG.info("Identified country as {}", countryCode);
         return countryCode;
     }

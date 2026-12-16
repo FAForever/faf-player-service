@@ -102,7 +102,10 @@ public class LobbySchemaRegistrar {
                                                                                 OptionPreset.PLAIN_JSON).with(
                 JACKSON_MODULE).with(Option.STANDARD_FORMATS, Option.ADDITIONAL_FIXED_TYPES,
                                      Option.FORBIDDEN_ADDITIONAL_PROPERTIES_BY_DEFAULT,
-                                     Option.FIELDS_DERIVED_FROM_ARGUMENTFREE_METHODS);
+                                     Option.MAP_VALUES_AS_ADDITIONAL_PROPERTIES,
+                                     Option.FIELDS_DERIVED_FROM_ARGUMENTFREE_METHODS,
+                                     // For methods serialized with @JsonProperty, such as SocialInfo's autojoin
+                                     Option.NONSTATIC_NONVOID_NONGETTER_METHODS);
 
         builder.forTypesInGeneral()
                .withCustomDefinitionProvider(LobbySchemaRegistrar::createJsonValueDefinition)
@@ -116,6 +119,19 @@ public class LobbySchemaRegistrar {
                .withRequiredCheck(fieldScope -> fieldScope.getRawMember()
                                                           .getAnnotatedType()
                                                           .getAnnotation(Nullable.class) == null);
+        // Record accessors are left out, because the record's fields already describe those properties
+        builder.forMethods()
+               .withIgnoreCheck(methodScope -> isRecordAccessor(methodScope.getRawMember()))
+               .withPropertyNameOverrideResolver(methodScope -> {
+                   JsonProperty jsonProperty = methodScope.getRawMember().getAnnotation(JsonProperty.class);
+                   return jsonProperty == null || jsonProperty.value().isEmpty() ? null : jsonProperty.value();
+               })
+               .withNullableCheck(methodScope -> methodScope.getRawMember()
+                                                            .getAnnotatedReturnType()
+                                                            .getAnnotation(Nullable.class) != null)
+               .withRequiredCheck(methodScope -> methodScope.getRawMember()
+                                                            .getAnnotatedReturnType()
+                                                            .getAnnotation(Nullable.class) == null);
 
         builder.forTypesInGeneral().withTypeAttributeOverride((objectNode, typeScope, context) -> {
             String command = identifierMap.get(typeScope.getType().getErasedType());
@@ -137,9 +153,14 @@ public class LobbySchemaRegistrar {
         });
     }
 
-    /**
-     * Non-enum types serialized through a {@link JsonValue} method are represented by that method's return type.
-     */
+    private static boolean isRecordAccessor(Method method) {
+        Class<?> declaringClass = method.getDeclaringClass();
+        return declaringClass.isRecord() && method.getParameterCount() == 0 &&
+               Arrays.stream(declaringClass.getRecordComponents())
+                     .anyMatch(component -> component.getName().equals(method.getName()));
+    }
+
+    /// Non-enum types serialized through a [JsonValue] method are represented by that method's return type.
     private static @Nullable CustomDefinition createJsonValueDefinition(ResolvedType javaType,
                                                                         SchemaGenerationContext context) {
         Class<?> erasedType = javaType.getErasedType();
@@ -157,10 +178,8 @@ public class LobbySchemaRegistrar {
                      .orElse(null);
     }
 
-    /**
-     * Types deserialized through a static {@link JsonCreator} factory (e.g. sealed interfaces dispatching on an
-     * action) have no fields to derive a schema from, so the schema is built from the factory parameters instead.
-     */
+    /// Types deserialized through a static [JsonCreator] factory (e.g. sealed interfaces dispatching on an action) have
+    /// no fields to derive a schema from, so the schema is built from the factory parameters instead.
     private static @Nullable CustomDefinition createJsonCreatorDefinition(ResolvedType javaType,
                                                                           SchemaGenerationContext context) {
         Class<?> erasedType = javaType.getErasedType();
