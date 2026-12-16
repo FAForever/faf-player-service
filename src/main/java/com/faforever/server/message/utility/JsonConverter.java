@@ -38,7 +38,7 @@ public class JsonConverter implements MessageConverter {
     public Message<?> convert(Message<?> in, Type target) {
         try {
             // The target is a parameterized type for payloads such as Map<String, String>
-            JavaType javaType = jsonMapper.getTypeFactory().constructType(target);
+            JavaType javaType = jsonMapper.constructType(target);
             return in.withPayload(switch (in.getPayload()) {
                 case JsonObject jsonObject -> target instanceof Class<?> clazz ?
                                               jsonObject.mapTo(clazz) :
