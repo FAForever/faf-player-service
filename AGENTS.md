@@ -101,43 +101,23 @@ Tests are in `src/test/java/com/faforever/server/`, in the same package as the c
 
 - For a single bean, use `@QuarkusComponentTest` with `@InjectMock` for collaborators and `@TestConfigProperty` for
   config. Provide a fixed `Clock` with a `@Produces` method in the test when time matters.
-- For behaviour across RabbitMQ and the database, write a `@QuarkusTest` in the `integration` package. These run with
-  the
-  `test,devservices` profiles (`quarkus.test.profile`), so Dev Services start MariaDB and RabbitMQ, and
-  `FafDbMigrationResource` runs the FAF database migrations against that MariaDB once. Annotate each class with
-  `@WithTestResource(FafDbMigrationResource.class)` and extend `IntegrationTestBase`, so Quarkus
-  starts once for all of them. Before each test, `IntegrationTestBase` loads
-  `src/test/resources/db/integration-test-data.sql`
-  (the minimum the tests need: three players, a clan, two avatars, a friend and a foe, a rating, and the moderator group
-  with the admin permissions, with fixed IDs listed at the top of the script; keep it minimal), and after each test
-  `integration-test-cleanup.sql` empties those tables again, so every test starts from
-  the same data, whatever the test or the application changed. Both run through `TestDatabase` on the application's
-  datasource (`allowMultiQueries` is on in the `%test` profile, so each script runs as one statement). When the test
-  data
-  covers a new table, add it to the cleanup script. Drive the app from the outside with the injected
-  `RabbitMQTestClient`, which plays the lobby gateway and other
-  services. That bean has its own SmallRye channels (`@Incoming` methods and `Emitter`s), configured in the `%test`
-  profile of `application.yml`: one outgoing channel per exchange, and one incoming channel per exchange bound with `#`
-  that records every message on it. Pick the expected message by routing key (`lobbyMessages().next(...)`,
-  `clientMessages().next(...)`). It clears what it received before each test. `IntegrationTestBase` has the helpers:
-  `connect`/`connectExisting`/`disconnect` for player sessions, `inbound(...)` to build a client message as the gateway
-  forwards it, `nextOutbound(forSession/forPlayer/forAll, command)` to pick a message for clients,
-  `testDatabase.exists(EntityClass.class, restriction)`
-  to check what the application wrote (one call per row, with a Jakarta Data restriction built from the generated
-  `_Entity` metamodel that names the expected values), and `eventually()` (Awaitility) to wait for asynchronous effects
-  instead of
-  sleeping. The online players live in `PlayerTracker`'s memory for the whole run, so always open sessions through
-  `connect` (unique session IDs; the base class ends them and sends the pending `player_info` update after the test).
-  `PlayerTrackerTestAccess` (test sources, package `player`) exposes `PlayerTracker`'s state and its dirty player update
-  to the integration tests. The tests are split into `MessageRoutingIntegrationTest` (exchanges, routing keys and
-  message
-  properties), one class per handler with the happy path of each message, and `ServiceContractIntegrationTest`, which
-  pins the exact JSON exchanged with the other services (outbound envelope, avatar updates, schema details, session
-  states); when it fails, another service would see the change. The contract with clients, the published JSON schemas,
-  is checked in `LobbySchemaRegistrarTest`: client messages against the inbound schemas, and the application's own
-  message types, serialized with its `JsonMapper`, against the outbound schemas. Add a case there for a new or changed
-  message. Client messages the integration tests send are defined once in the `ClientMessageCase` enum and sent with
-  `send(...)`.
+- For behaviour across RabbitMQ and the database, write a `@QuarkusTest` in the `integration` package: annotate it with
+  `@WithTestResource(FafDbMigrationResource.class)` and extend `IntegrationTestBase` (Dev Services provide MariaDB and
+  RabbitMQ; Quarkus starts once for all classes).
+    - Each test starts from `src/test/resources/db/integration-test-data.sql` (keep it minimal; fixed IDs at the top)
+      and
+      ends with `integration-test-cleanup.sql`. When the test data covers a new table, add it to the cleanup script.
+    - Drive the app from the outside with `RabbitMQTestClient` (its channels are in the `%test` profile) and pick
+      messages by routing key. Use the `IntegrationTestBase` helpers: `connect`/`disconnect`, `inbound(...)`,
+      `send(...)` with a `ClientMessageCase`, `nextOutbound(...)`, `testDatabase.exists(...)` and `eventually()` (never
+      sleep). Always open sessions through `connect`, as online players stay in `PlayerTracker`'s memory for the whole
+      run.
+    - `PlayerTrackerTestAccess` (package `player`) exposes `PlayerTracker` internals to the integration tests.
+    - `MessageRoutingIntegrationTest` covers exchanges, routing keys and message properties, one class per handler
+      covers
+      each message's happy path, and `ServiceContractIntegrationTest` pins the JSON other services see. The client
+      contract (published JSON schemas) is checked in `LobbySchemaRegistrarTest`; add a case there for a new or changed
+      message.
 - The scheduler is disabled in the `%test` profile. Call the scheduled methods (`sendUpdateForDirtyPlayers`,
   `removeExpiredSessions`, `updatePlayerLeaderboardRatings`) directly when a test needs them; integration tests go
   through `PlayerTrackerTestAccess`, and add to it what they need.
