@@ -22,7 +22,6 @@ import java.util.List;
 
 @Slf4j
 @ApplicationScoped
-@RunOnVirtualThread
 class SocialMessageHandler {
 
     private final Emitter<OutboundLobbyMessage<LobbyMessage.Server>> outboundLobbyMessageEmitter;
@@ -42,6 +41,7 @@ class SocialMessageHandler {
     @Incoming("social-inbound")
     @Timed(value = "faf.request", extraTags = {"type", "social"}, histogram = true)
     @MDCPopulated
+    @RunOnVirtualThread
     void handleSocialRequest(@MeterTag(value = "command",
                                               resolver = InboundMessageCommandResolver.class) InboundLobbyMessage<SocialMessage.Client> request) {
         int playerId = request.playerId();

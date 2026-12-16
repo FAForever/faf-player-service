@@ -17,7 +17,6 @@ import org.eclipse.microprofile.reactive.messaging.Incoming;
 
 @Slf4j
 @ApplicationScoped
-@RunOnVirtualThread
 class AdminMessageHandler {
 
     private final Emitter<OutboundLobbyMessage<LobbyMessage.Server>> outboundLobbyMessageEmitter;
@@ -34,6 +33,7 @@ class AdminMessageHandler {
     @Incoming("admin-inbound")
     @MDCPopulated
     @Timed(value = "faf.request", extraTags = {"type", "admin"}, histogram = true)
+    @RunOnVirtualThread
     void handleAdminRequest(@MeterTag(value = "command",
                                       resolver = InboundMessageCommandResolver.class) InboundLobbyMessage<AdminMessage.Client> request) {
         switch (request.message()) {

@@ -50,7 +50,6 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @ApplicationScoped
-@RunOnVirtualThread
 class PlayerTracker {
 
     private final GeoIpService geoIpService;
@@ -108,6 +107,7 @@ class PlayerTracker {
     @Incoming("player-session-state")
     @Timed(value = "faf.player.session.update", histogram = true)
     @MDCPopulated
+    @RunOnVirtualThread
     void handlePlayerSessionStatus(@MeterTag(key = "state",
                                              resolver = PlayerSessionStateResolver.class) PlayerSessionState playerSessionStatus) {
         switch (playerSessionStatus.state()) {
