@@ -16,7 +16,7 @@ player state** (online status, active sessions, leaderboard ratings, avatars, co
   - [Player State Lifecycle](#player-state-lifecycle)
   - [Player Country Detection](#player-country-detection)
   - [Session Synchronization](#session-synchronization)
-  - [Periodic Rating Synchronization](#periodic-rating-synchronization)
+  - [Rating Synchronization](#rating-synchronization)
   - [Batch State Propagation (Dirty Player Updates)](#batch-state-propagation-dirty-player-updates)
 - [RabbitMQ Messaging & Client Communication](#rabbitmq-messaging--client-communication)
   - [Inbound Channels](#inbound-channels)
@@ -92,7 +92,7 @@ The player service operates as an event-driven service powered by **Quarkus** an
 
 ### Player State Lifecycle
 
-The `PlayerTracker` maintains concurrent in-memory maps of online players and active sessions:
+The `PlayerRegistry` maintains concurrent in-memory maps of online players and active sessions:
 
 - **`playerIdMap`**: Maps unique player IDs to online `Player` domain objects.
 - **`sessionPlayerIdMap`**: Maps active connection session IDs to their player ID.
@@ -121,7 +121,7 @@ If the file is not present, all players will have an empty country.
 
 ### Session Synchronization
 
-- **Startup Recovery**: On service startup, `PlayerTracker` sends a session inquiry over `player-session-request`
+- **Startup Recovery**: On service startup, `PlayerRegistry` sends a session inquiry over `player-session-request`
   (`faf-lobby` exchange, routing key `player.session.request`), with `reply-to` set to this instance's
   `player-session-state` queue, so the lobby gateway reports all currently active client sessions.
 - **Session Registration**: Listens on `player-session-state` (`faf-lobby` exchange, routing key
@@ -133,9 +133,15 @@ If the file is not present, all players will have an empty country.
   - `gone`: Disassociates a session; marks the player offline if no other sessions remain active.
 - **Session Expiration**: A scheduled task runs every minute (`removeExpiredSessions`) to clean up sessions that exceeded their time-to-live.
 
-### Periodic Rating Synchronization
+### Rating Synchronization
 
-A scheduled task executes every minute (`updatePlayerLeaderboardRatings`) to query MariaDB for any rating changes (`mean`, `deviation`, `totalGames`) across all leaderboards that occurred since the last evaluation timestamp for online players. Players with updated ratings are marked dirty.
+Listens on `rating-updates` (`faf-lobby` exchange, routing key `success.rating.update`) for the `RatingUpdate` messages
+that faf-rating-service publishes after saving a changed rating, one per rated game, player and leaderboard
+(`rating_type`). If the player is online, the leaderboard's mean and deviation are replaced with `new_rating_mean` and
+`new_rating_deviation`, its game count goes up by one (or starts at one on a leaderboard the player had no rating on),
+and the player is marked dirty. Updates for offline players are ignored, as their ratings are loaded from the database
+when they next connect. The handler doesn't run on a virtual thread, so updates are applied one at a time in the order
+they arrive.
 
 ### Batch State Propagation (Dirty Player Updates)
 
@@ -158,7 +164,7 @@ The service uses RabbitMQ via SmallRye Reactive Messaging to ingest client comma
 use one of two topic exchanges:
 
 - **`faf-lobby`** (`reference.faf.lobby-exchange`, `LOBBY_EXCHANGE_NAME`): traffic between backend services (session
-  state, session requests, schemas, avatar updates).
+  state, session requests, schemas, avatar and rating updates).
 - **`client-message`** (`reference.faf.client-exchange`, `CLIENT_EXCHANGE_NAME`): messages from clients (routing keys
   starting with `inbound.`) and messages for clients (routing key `outbound`).
 
@@ -176,6 +182,7 @@ All inbound queues are exclusive, auto-delete queues suffixed with the instance 
 | `social-inbound`       | `client-message` | `player.message.social.${instance-id}` | `inbound.faf.social.#`                                         | Client social requests (`social_add`, `social_remove`, `avatar`).                                                                                |
 | `admin-inbound`        | `client-message` | `player.message.admin.${instance-id}`  | `inbound.faf.admin.#`                                          | Privileged `admin` requests (`broadcast`, `closelobby`, `closeFA`).                                                                              |
 | `avatar-updates`       | `faf-lobby`      | `player.avatar.updates.${instance-id}` | `player_avatar.update.success`, `success.player_avatar.update` | Avatar selection changes from any player service instance. The second key is the legacy one, bound until every publisher has moved to the first. |
+| `rating-updates`       | `faf-lobby`      | `player.rating.updates.${instance-id}` | `success.rating.update`                                        | Rating changes published by faf-rating-service after each rated game.                                                                            |
 | `lobby-schema-request` | `faf-lobby`      | `player.schema.request.${instance-id}` | `schema.request.#`                                             | Requests to resend the JSON message schemas to the `reply-to` queue.                                                                             |
 
 ### Outbound Channels

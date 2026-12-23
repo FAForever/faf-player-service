@@ -41,6 +41,8 @@ reference:
       player-avatar-update: player_avatar.update.success
       # Bound as well until every publisher has moved to player-avatar-update
       player-avatar-update-legacy: success.player_avatar.update
+      # Published by faf-rating-service
+      rating-update: success.rating.update
 
 mp:
   messaging:
@@ -112,6 +114,16 @@ mp:
           exclusive: true
           auto-delete: true
         routing-keys: ${reference.faf.routing-key.player-avatar-update},${reference.faf.routing-key.player-avatar-update-legacy}
+      rating-updates:
+        connector: smallrye-rabbitmq
+        exchange:
+          name: ${reference.faf.lobby-exchange}
+          durable: true
+        queue:
+          name: player.rating.updates.${reference.faf.instance-id}
+          exclusive: true
+          auto-delete: true
+        routing-keys: ${reference.faf.routing-key.rating-update}
 
 # Not set for devservices: Dev Services only start when these are unset
 "%prod,tiltservices":
@@ -129,6 +141,10 @@ mp:
 
 "%test":
   quarkus:
+    http:
+      test-port: 0
+    management:
+      test-port: 0
     scheduler:
       enabled: false
     datasource:

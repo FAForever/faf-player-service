@@ -1,6 +1,6 @@
 package com.faforever.server.integration;
 
-import com.faforever.server.player.PlayerTrackerTestAccess;
+import com.faforever.server.player.PlayerRegistryTestAccess;
 import jakarta.inject.Inject;
 import org.awaitility.core.ConditionFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -39,7 +39,7 @@ abstract class IntegrationTestBase {
     TestDatabase testDatabase;
 
     @Inject
-    PlayerTrackerTestAccess playerTracker;
+    PlayerRegistryTestAccess playerTracker;
 
     private final Map<Long, Integer> openSessions = new ConcurrentHashMap<>();
 

@@ -121,6 +121,30 @@ class PlayerSessionIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void ratingUpdateChangesPlayersRating() throws Exception {
+        connect(1);
+        playerTracker.sendUpdateForDirtyPlayers();
+        nextOutbound(forAll(), "player_info");
+
+        rabbit.publishToLobby("success.rating.update", """
+                                                       {"game_id": 1, "player_id": 1, "rating_type": "global",
+                                                        "new_rating_mean": 1600.0, "new_rating_deviation": 90.0}
+                                                       """);
+        eventually().until(() -> playerTracker.isDirty(1));
+        playerTracker.sendUpdateForDirtyPlayers();
+
+        JsonNode playerInfo = nextOutbound(forAll(), "player_info");
+        JSONAssert.assertEquals("""
+                                [{
+                                    "id": 1,
+                                    "ratings": {
+                                        "global": {"number_of_games": 43, "rating": [1600.0, 90.0]}
+                                    }
+                                }]
+                                """, playerInfo.path("message").path("players").toString(), JSONCompareMode.LENIENT);
+    }
+
+    @Test
     void avatarUpdateWithoutAvatarRemovesPlayersAvatar() throws Exception {
         connect(1);
         playerTracker.sendUpdateForDirtyPlayers();

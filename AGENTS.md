@@ -37,7 +37,7 @@ and on `main` and tags also builds and pushes the Docker image.
 
 All code is in `src/main/java/com/faforever/server/`:
 
-- `player/`: `PlayerTracker` (the in-memory player and session state, session lifecycle, scheduled rating sync, session
+- `player/`: `PlayerRegistry` (the in-memory player and session state, session lifecycle, rating updates, session
   expiry and dirty-player batching), the `Player` model, `PlayerTrackerRepository` and DTOs.
 - `social/`: `SocialMessageHandler` (friends/foes, avatar listing and selection) and its repository.
 - `admin/`: `AdminMessageHandler` (broadcast, close lobby, close game, with permission checks) and its repository.
@@ -110,17 +110,17 @@ Tests are in `src/test/java/com/faforever/server/`, in the same package as the c
     - Drive the app from the outside with `RabbitMQTestClient` (its channels are in the `%test` profile) and pick
       messages by routing key. Use the `IntegrationTestBase` helpers: `connect`/`disconnect`, `inbound(...)`,
       `send(...)` with a `ClientMessageCase`, `nextOutbound(...)`, `testDatabase.exists(...)` and `eventually()` (never
-      sleep). Always open sessions through `connect`, as online players stay in `PlayerTracker`'s memory for the whole
+      sleep). Always open sessions through `connect`, as online players stay in `PlayerRegistry`'s memory for the whole
       run.
-    - `PlayerTrackerTestAccess` (package `player`) exposes `PlayerTracker` internals to the integration tests.
+    - `PlayerRegistryTestAccess` (package `player`) exposes `PlayerRegistry` internals to the integration tests.
     - `MessageRoutingIntegrationTest` covers exchanges, routing keys and message properties, one class per handler
       covers
       each message's happy path, and `ServiceContractIntegrationTest` pins the JSON other services see. The client
       contract (published JSON schemas) is checked in `LobbySchemaRegistrarTest`; add a case there for a new or changed
       message.
 - The scheduler is disabled in the `%test` profile. Call the scheduled methods (`sendUpdateForDirtyPlayers`,
-  `removeExpiredSessions`, `updatePlayerLeaderboardRatings`) directly when a test needs them; integration tests go
-  through `PlayerTrackerTestAccess`, and add to it what they need.
+  `removeExpiredSessions`) directly when a test needs them; integration tests go
+  through `PlayerRegistryTestAccess`, and add to it what they need.
 - Database and RabbitMQ connection settings live under `%prod,tiltservices` in `application.yml`. Don't move them to the
   base config or `%dev`: Dev Services only start when they are unset.
 - Use JUnit 5, Mockito, Hamcrest and JSONAssert. The Mockito inline agent is attached by `build.gradle.kts`.

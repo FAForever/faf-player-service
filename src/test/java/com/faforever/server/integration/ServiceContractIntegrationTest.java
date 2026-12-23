@@ -129,6 +129,28 @@ class ServiceContractIntegrationTest extends IntegrationTestBase {
         eventually().until(() -> !playerTracker.hasSession(sessionId));
     }
 
+    @Test
+    void ratingUpdateFromRatingServiceIsAccepted() throws Exception {
+        connect(1);
+        playerTracker.sendUpdateForDirtyPlayers();
+        nextOutbound(forAll(), "player_info");
+
+        rabbit.publishToLobby("success.rating.update", """
+                                                       {
+                                                           "game_id": 1,
+                                                           "player_id": 1,
+                                                           "rating_type": "global",
+                                                           "new_rating_mean": 1600.0,
+                                                           "new_rating_deviation": 90.0,
+                                                           "old_rating_mean": 1500.0,
+                                                           "old_rating_deviation": 100.0,
+                                                           "outcome": "VICTORY"
+                                                       }
+                                                       """);
+
+        eventually().until(() -> playerTracker.isDirty(1));
+    }
+
     private void assertSessionStateAccepted(LongFunction<String> sessionState) {
         long sessionId = newSessionId();
 

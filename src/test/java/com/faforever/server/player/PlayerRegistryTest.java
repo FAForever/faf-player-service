@@ -11,10 +11,10 @@ import com.faforever.server.message.client.dto.PlayerInfo;
 import com.faforever.server.message.service.OutboundLobbyMessage;
 import com.faforever.server.message.service.PlayerAvatarUpdate;
 import com.faforever.server.message.service.PlayerSessionState;
+import com.faforever.server.message.service.RatingUpdate;
 import com.faforever.server.player.dto.Avatar;
 import com.faforever.server.player.dto.FriendOrFoe;
 import com.faforever.server.player.dto.LeaderboardRating;
-import com.faforever.server.player.dto.PlayerLeaderboardRating;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.component.QuarkusComponentTest;
@@ -43,17 +43,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @QuarkusComponentTest
-class PlayerTrackerTest {
+class PlayerRegistryTest {
 
     private static final int PLAYER_ID = 1;
     private static final long SESSION_ID = 0;
+    private static final int GAME_ID = 10;
     private static final String PLAYER_NAME = "test";
     private static final String CLAN_TAG = "TEST";
     private static final String AVATAR_URL = "temp";
@@ -74,7 +73,7 @@ class PlayerTrackerTest {
     private static final String COUNTRY = "USA";
 
     @Inject
-    PlayerTracker playerTracker;
+    PlayerRegistry playerRegistry;
 
     @InjectMock
     private GeoIpService geoIpService;
@@ -87,7 +86,7 @@ class PlayerTrackerTest {
 
     @Test
     void testExistingPlayersRegistered() {
-        assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+        assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
 
         verify(playerConnectionsRequestEmitter).send(Map.of());
     }
@@ -103,15 +102,15 @@ class PlayerTrackerTest {
             when(geoIpService.findCountry(IP_ADDRESS)).thenReturn(COUNTRY);
 
             Duration secondsToExpiry = Duration.ofSeconds(1);
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    secondsToExpiry)));
 
             verify(playerTrackerRepository).updatePlayerIpAddress(PLAYER_ID, IP_ADDRESS);
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, null, COUNTRY, Map.of(), null);
 
-            Map<Integer, PlayerInfo> dirtyPlayers = playerTracker.getDirtyPlayerInfoIdMap();
+            Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
             assertEquals(expectedPlayerInfo, dirtyPlayers.get(PLAYER_ID));
 
             ConnectionMessage.LoginSuccessResponse expectedLoginResponse = new ConnectionMessage.LoginSuccessResponse(
@@ -128,8 +127,8 @@ class PlayerTrackerTest {
                                                                                              Set.of(expectedPlayerInfo))));
 
             assertEquals(INSTANT.plus(secondsToExpiry),
-                         playerTracker.getSessionMap().get(SESSION_ID).getExpirationTime());
-            assertEquals(PLAYER_ID, playerTracker.getSessionMap().get(SESSION_ID).getPlayerId());
+                         playerRegistry.getSessionMap().get(SESSION_ID).getExpirationTime());
+            assertEquals(PLAYER_ID, playerRegistry.getSessionMap().get(SESSION_ID).getPlayerId());
             assertTrue(player.hasSession(SESSION_ID));
         }
 
@@ -141,8 +140,8 @@ class PlayerTrackerTest {
 
             when(playerTrackerRepository.isPlayerModerator(PLAYER_ID)).thenReturn(true);
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    Duration.ofSeconds(1))));
 
             SocialMessage.SocialInfo expectedSocialInfo = new SocialMessage.SocialInfo(Set.of("#aeolus", "#moderators"),
@@ -157,8 +156,8 @@ class PlayerTrackerTest {
             when(playerTrackerRepository.loadPlayer(PLAYER_ID)).thenReturn(Optional.of(clanPlayer));
             when(geoIpService.findCountry(IP_ADDRESS)).thenReturn(COUNTRY);
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    Duration.ofSeconds(1))));
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, null, COUNTRY, Map.of(),
@@ -183,13 +182,13 @@ class PlayerTrackerTest {
             when(playerTrackerRepository.loadPlayer(PLAYER_ID)).thenReturn(Optional.of(player));
             when(geoIpService.findCountry(IP_ADDRESS)).thenReturn(COUNTRY);
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    Duration.ofSeconds(1))));
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, AVATAR_INFO, COUNTRY, Map.of(),
                                                            null);
-            Map<Integer, PlayerInfo> dirtyPlayers = playerTracker.getDirtyPlayerInfoIdMap();
+            Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
             assertEquals(expectedPlayerInfo, dirtyPlayers.get(PLAYER_ID));
             assertEquals(AVATAR, player.getAvatar());
 
@@ -213,8 +212,8 @@ class PlayerTrackerTest {
                     Optional.of(new Player(PLAYER_ID, PLAYER_NAME, null, null, null)));
 
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    Duration.ofSeconds(1))));
 
             SocialMessage.SocialInfo expectedSocialInfo = new SocialMessage.SocialInfo(Set.of("#aeolus"), Set.of(3),
@@ -231,13 +230,13 @@ class PlayerTrackerTest {
                                                   LEADERBOARD_DEVIATION)));
             when(geoIpService.findCountry(IP_ADDRESS)).thenReturn(COUNTRY);
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    Duration.ofSeconds(1))));
 
             verify(playerTrackerRepository).updatePlayerIpAddress(PLAYER_ID, IP_ADDRESS);
 
-            Map<Integer, PlayerInfo> dirtyPlayers = playerTracker.getDirtyPlayerInfoIdMap();
+            Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, null, COUNTRY,
                                                            Map.of(LEADERBOARD, LEADERBOARD_STATS), null);
             assertEquals(expectedPlayerInfo, dirtyPlayers.get(PLAYER_ID));
@@ -257,38 +256,38 @@ class PlayerTrackerTest {
 
         @Test
         void testRegisterSessionBadId() {
-            assertThrows(IllegalStateException.class, () -> playerTracker.handlePlayerSessionStatus(
+            assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                            new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
         }
 
         @Test
         void testNoActionWhenNoDirty() {
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
-            playerTracker.sendUpdateForDirtyPlayers();
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            playerRegistry.sendUpdateForDirtyPlayers();
             verifyNoInteractions(outboundLobbyMessageEmitter);
         }
 
         @Test
         void testUnregisterSession() {
-            playerTracker.handlePlayerSessionStatus(
+            playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS, new PlayerSessionState.State.Gone()));
 
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
         }
 
         @Test
-        void testUpdateLeaderboardsNoPlayers() {
-            playerTracker.updatePlayerLeaderboardRatings();
+        void testRatingUpdateOfOfflinePlayerIsIgnored() {
+            playerRegistry.handleRatingUpdate(new RatingUpdate(GAME_ID, PLAYER_ID, LEADERBOARD, 100, 10));
 
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
         }
 
         @Test
         void testUpdatePlayerAvatar() {
-            playerTracker.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, 2));
+            playerRegistry.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, 2));
 
-            Map<Integer, PlayerInfo> dirtyPlayers = playerTracker.getDirtyPlayerInfoIdMap();
+            Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
             assertThat(dirtyPlayers.keySet(), hasSize(0));
 
             verifyNoInteractions(playerTrackerRepository);
@@ -309,8 +308,8 @@ class PlayerTrackerTest {
                                                   LEADERBOARD_DEVIATION)));
             when(geoIpService.findCountry(IP_ADDRESS)).thenReturn(COUNTRY);
 
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.Existing(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.Existing(
                                                                                    Duration.ofSeconds(1))));
         }
 
@@ -318,33 +317,33 @@ class PlayerTrackerTest {
         void testDoubleRegistrationThrowsWhenDifferentPlayers() {
             when(playerTrackerRepository.loadPlayer(2)).thenReturn(
                     Optional.of(new Player(PLAYER_ID + 2, "other", null, null, null)));
-            assertThrows(IllegalStateException.class, () -> playerTracker.handlePlayerSessionStatus(
+            assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(2, SESSION_ID, IP_ADDRESS,
                                            new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
-            assertThrows(IllegalStateException.class, () -> playerTracker.handlePlayerSessionStatus(
+            assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(2, SESSION_ID, IP_ADDRESS,
                                            new PlayerSessionState.State.Existing(Duration.ofSeconds(1)))));
         }
 
         @Test
         void testDoubleRegistrationDoesNotThrowWhenSamePlayer() {
-            assertDoesNotThrow(() -> playerTracker.handlePlayerSessionStatus(
+            assertDoesNotThrow(() -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                            new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
-            assertDoesNotThrow(() -> playerTracker.handlePlayerSessionStatus(
+            assertDoesNotThrow(() -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                            new PlayerSessionState.State.Existing(Duration.ofSeconds(1)))));
         }
 
         @Test
         void testUnregisterSession() {
-            playerTracker.handlePlayerSessionStatus(
+            playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS, new PlayerSessionState.State.Gone()));
 
             assertFalse(player.hasSession(SESSION_ID));
-            assertFalse(playerTracker.getSessionMap().containsKey(SESSION_ID));
+            assertFalse(playerRegistry.getSessionMap().containsKey(SESSION_ID));
 
-            playerTracker.sendUpdateForDirtyPlayers();
+            playerRegistry.sendUpdateForDirtyPlayers();
             verify(outboundLobbyMessageEmitter).send(OutboundLobbyMessage.forAll(new SocialMessage.PlayerInfoList(
                     Set.of(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, AVATAR_INFO, COUNTRY,
                                           Map.of(LEADERBOARD, LEADERBOARD_STATS), PlayerInfo.State.OFFLINE)))));
@@ -352,11 +351,11 @@ class PlayerTrackerTest {
 
         @Test
         void testUnregisterNonRegisteredSession() {
-            playerTracker.handlePlayerSessionStatus(
+            playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, 2, IP_ADDRESS, new PlayerSessionState.State.Gone()));
 
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
-            assertTrue(playerTracker.getSessionMap().containsKey(SESSION_ID));
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            assertTrue(playerRegistry.getSessionMap().containsKey(SESSION_ID));
             assertTrue(player.hasSession(SESSION_ID));
         }
 
@@ -364,72 +363,76 @@ class PlayerTrackerTest {
         void testUnregisterSessionMultipleSessions() {
             Duration secondsToExpiry = Duration.ofSeconds(1);
             long newSessionId = 2;
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, newSessionId, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.New(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, newSessionId, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
                                                                                    secondsToExpiry)));
 
-            assertTrue(playerTracker.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
+            assertTrue(playerRegistry.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
 
             Instant expirationTime = INSTANT.plus(secondsToExpiry);
-            assertEquals(expirationTime, playerTracker.getSessionMap().get(SESSION_ID).getExpirationTime());
-            assertEquals(expirationTime, playerTracker.getSessionMap().get(newSessionId).getExpirationTime());
-            assertEquals(PLAYER_ID, playerTracker.getSessionMap().get(SESSION_ID).getPlayerId());
-            assertEquals(PLAYER_ID, playerTracker.getSessionMap().get(newSessionId).getPlayerId());
+            assertEquals(expirationTime, playerRegistry.getSessionMap().get(SESSION_ID).getExpirationTime());
+            assertEquals(expirationTime, playerRegistry.getSessionMap().get(newSessionId).getExpirationTime());
+            assertEquals(PLAYER_ID, playerRegistry.getSessionMap().get(SESSION_ID).getPlayerId());
+            assertEquals(PLAYER_ID, playerRegistry.getSessionMap().get(newSessionId).getPlayerId());
             assertTrue(player.hasSession(SESSION_ID));
             assertTrue(player.hasSession(newSessionId));
 
-            playerTracker.handlePlayerSessionStatus(
+            playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS, new PlayerSessionState.State.Gone()));
 
-            assertTrue(playerTracker.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
+            assertTrue(playerRegistry.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
 
-            assertEquals(expirationTime, playerTracker.getSessionMap().get(newSessionId).getExpirationTime());
-            assertFalse(playerTracker.getSessionMap().containsKey(SESSION_ID));
-            assertFalse(playerTracker.getSessionMap().containsKey(SESSION_ID));
-            assertEquals(PLAYER_ID, playerTracker.getSessionMap().get(newSessionId).getPlayerId());
+            assertEquals(expirationTime, playerRegistry.getSessionMap().get(newSessionId).getExpirationTime());
+            assertFalse(playerRegistry.getSessionMap().containsKey(SESSION_ID));
+            assertFalse(playerRegistry.getSessionMap().containsKey(SESSION_ID));
+            assertEquals(PLAYER_ID, playerRegistry.getSessionMap().get(newSessionId).getPlayerId());
             assertTrue(player.hasSession(newSessionId));
             assertFalse(player.hasSession(SESSION_ID));
         }
 
         @Test
         void testUpdatePlayer() {
-            playerTracker.updatePlayer(PLAYER_ID, _ -> {});
-            assertTrue(playerTracker.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
+            playerRegistry.updatePlayer(PLAYER_ID, _ -> {});
+            assertTrue(playerRegistry.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
 
-            playerTracker.sendUpdateForDirtyPlayers();
+            playerRegistry.sendUpdateForDirtyPlayers();
 
             verify(outboundLobbyMessageEmitter).send(OutboundLobbyMessage.forAll(new SocialMessage.PlayerInfoList(
                     Set.of(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, AVATAR_INFO, COUNTRY,
                                           Map.of(LEADERBOARD, LEADERBOARD_STATS), null)))));
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
         }
 
         @Test
-        void testUpdateLeaderboards() {
-            double deviation = 10d;
-            double mean = 100d;
-            int totalGames = 2;
+        void testRatingUpdateReplacesRatingAndCountsGame() {
+            playerRegistry.getDirtyPlayerInfoIdMap().clear();
 
-            when(playerTrackerRepository.loadUpdatedLeaderboardRatings(anyCollection(), any())).thenReturn(
-                    List.of(new PlayerLeaderboardRating(PLAYER_ID, new LeaderboardRating(LEADERBOARD, totalGames, mean,
-                                                                                         deviation))));
+            playerRegistry.handleRatingUpdate(new RatingUpdate(GAME_ID, PLAYER_ID, LEADERBOARD, 100, 10));
 
-            playerTracker.updatePlayerLeaderboardRatings();
-
-            assertEquals(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, AVATAR_INFO, COUNTRY, Map.of(LEADERBOARD,
-                                                                                                       new LeaderboardStats(
-                                                                                                               2,
-                                                                                                               new LeaderboardStats.Rating(
-                                                                                                                       100,
-                                                                                                                       10))),
-                                        null), playerTracker.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
+            assertEquals(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, AVATAR_INFO, COUNTRY,
+                                        Map.of(LEADERBOARD, new LeaderboardStats(LEADERBOARD_NUMBER_OF_GAMES + 1,
+                                                                                 new LeaderboardStats.Rating(100, 10))),
+                                        null), playerRegistry.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
         }
 
         @Test
-        void testUpdateLeaderboardsNoUpdates() {
-            playerTracker.updatePlayerLeaderboardRatings();
+        void testRatingUpdateOnNewLeaderboardCountsFirstGame() {
+            String otherLeaderboard = "other";
 
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            playerRegistry.handleRatingUpdate(new RatingUpdate(GAME_ID, PLAYER_ID, otherLeaderboard, 100, 10));
+
+            assertEquals(Map.of(LEADERBOARD, LEADERBOARD_STATS, otherLeaderboard,
+                                new LeaderboardStats(1, new LeaderboardStats.Rating(100, 10))),
+                         playerRegistry.getDirtyPlayerInfoIdMap().get(PLAYER_ID).ratings());
+        }
+
+        @Test
+        void testRatingUpdateOfOtherPlayerIsIgnored() {
+            playerRegistry.getDirtyPlayerInfoIdMap().clear();
+
+            playerRegistry.handleRatingUpdate(new RatingUpdate(GAME_ID, PLAYER_ID + 1, LEADERBOARD, 100, 10));
+
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
         }
 
         @Test
@@ -439,40 +442,40 @@ class PlayerTrackerTest {
             String description = "other avatar";
             when(playerTrackerRepository.findAvatar(avatarId)).thenReturn(Optional.of(new Avatar(url, description)));
 
-            playerTracker.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, avatarId));
+            playerRegistry.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, avatarId));
 
             assertEquals(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, new AvatarInfo(url, description), COUNTRY,
                                         Map.of(LEADERBOARD, LEADERBOARD_STATS), null),
-                         playerTracker.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
+                         playerRegistry.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
 
-            playerTracker.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, null));
+            playerRegistry.handlePlayerAvatar(new PlayerAvatarUpdate(PLAYER_ID, null));
 
             assertEquals(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, null, COUNTRY,
                                         Map.of(LEADERBOARD, LEADERBOARD_STATS), null),
-                         playerTracker.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
+                         playerRegistry.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
         }
 
         @Test
         void testExpiredSession() {
-            playerTracker.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                                                           new PlayerSessionState.State.Existing(
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.Existing(
                                                                                    Duration.ofNanos(-1))));
 
-            playerTracker.removeExpiredSessions();
+            playerRegistry.removeExpiredSessions();
 
             assertFalse(player.hasSession(SESSION_ID));
             assertEquals(new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, AVATAR_INFO, COUNTRY,
                                         Map.of(LEADERBOARD, LEADERBOARD_STATS), PlayerInfo.State.OFFLINE),
-                         playerTracker.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
-            assertThat(playerTracker.getSessionMap().keySet(), hasSize(0));
+                         playerRegistry.getDirtyPlayerInfoIdMap().get(PLAYER_ID));
+            assertThat(playerRegistry.getSessionMap().keySet(), hasSize(0));
         }
 
         @Test
         void testNoExpiredSession() {
-            playerTracker.removeExpiredSessions();
+            playerRegistry.removeExpiredSessions();
 
-            assertThat(playerTracker.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
-            assertThat(playerTracker.getSessionMap().keySet(), contains(SESSION_ID));
+            assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
+            assertThat(playerRegistry.getSessionMap().keySet(), contains(SESSION_ID));
             assertTrue(player.hasSession(SESSION_ID));
         }
     }
