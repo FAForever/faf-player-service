@@ -3,13 +3,10 @@ package com.faforever.server.player;
 import com.faforever.server.player.dto.Avatar;
 import com.faforever.server.player.dto.FriendOrFoe;
 import com.faforever.server.player.dto.LeaderboardRating;
-import com.faforever.server.player.dto.PlayerLeaderboardRating;
 import jakarta.data.repository.Query;
 import jakarta.data.repository.Repository;
 import jakarta.transaction.Transactional;
 
-import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,13 +32,6 @@ interface PlayerTrackerRepository {
 
     @Query("select case when count(u) > 0 then true else false end from UserGroupAssignmentEntity u where u.userId = :playerId and u.userGroup.technicalName = 'faf_moderators_global'")
     boolean isPlayerModerator(int playerId);
-
-    @Query("""
-           select new PlayerLeaderboardRating(lr.playerId, new com.faforever.server.player.dto.LeaderboardRating(lr.leaderboard.technicalName, lr.totalGames, lr.mean, lr.deviation))
-           from LeaderboardRatingEntity lr
-           where lr.playerId in :playerIds and lr.updateTime >= :timeCutoff
-           """)
-    List<PlayerLeaderboardRating> loadUpdatedLeaderboardRatings(Collection<Integer> playerIds, Instant timeCutoff);
 
     @Query("""
            select new LeaderboardRating(lr.leaderboard.technicalName, lr.totalGames, lr.mean, lr.deviation)

@@ -13,11 +13,11 @@ import com.faforever.server.message.client.dto.PlayerInfo;
 import com.faforever.server.message.service.OutboundLobbyMessage;
 import com.faforever.server.message.service.PlayerAvatarUpdate;
 import com.faforever.server.message.service.PlayerSessionState;
+import com.faforever.server.message.service.RatingUpdate;
 import com.faforever.server.micrometer.PlayerSessionStateResolver;
 import com.faforever.server.player.dto.Avatar;
 import com.faforever.server.player.dto.FriendOrFoe;
 import com.faforever.server.player.dto.LeaderboardRating;
-import com.faforever.server.player.dto.PlayerLeaderboardRating;
 import io.micrometer.core.annotation.Timed;
 import io.micrometer.core.aop.MeterTag;
 import io.micrometer.core.instrument.Gauge;
@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @ApplicationScoped
-class PlayerTracker {
+class PlayerRegistry {
 
     private final GeoIpService geoIpService;
 
@@ -70,14 +70,12 @@ class PlayerTracker {
     @Getter
     private final Map<Integer, PlayerInfo> dirtyPlayerInfoIdMap;
 
-    private Instant lastRatingUpdateTime = Instant.now();
-
-    PlayerTracker(GeoIpService geoIpService,
-                  @Channel("player-session-request") Emitter<Map<String, String>> playerConnectionsRequestEmitter,
-                  @Channel(
+    PlayerRegistry(GeoIpService geoIpService,
+                   @Channel("player-session-request") Emitter<Map<String, String>> playerConnectionsRequestEmitter,
+                   @Channel(
                           "lobby-outbound") Emitter<OutboundLobbyMessage<LobbyMessage.Server>> outboundLobbyMessageEmitter,
-                  Clock clock, PlayerTrackerRepository playerTrackerRepository,
-                  @ConfigProperty(name = "faf.default-channel-name",
+                   Clock clock, PlayerTrackerRepository playerTrackerRepository,
+                   @ConfigProperty(name = "faf.default-channel-name",
                                   defaultValue = "#aeolus") String defaultChannelName, MeterRegistry meterRegistry) {
         this.geoIpService = geoIpService;
         this.playerConnectionsRequestEmitter = playerConnectionsRequestEmitter;
@@ -264,37 +262,16 @@ class PlayerTracker {
         });
     }
 
-    @Scheduled(every = "1m", skipExecutionIf = Scheduled.ApplicationNotRunning.class,
-               concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
+    // Not on a virtual thread: it doesn't block, and handling the messages one at a time in arrival order keeps a
+    // player's later rating from being overwritten by an earlier one.
+    @Incoming("rating-updates")
     @Timed(value = "faf.player.leaderboard.update", histogram = true)
-    void updatePlayerLeaderboardRatings() {
-        Instant currentRatingUpdateTime = lastRatingUpdateTime;
-        lastRatingUpdateTime = clock.instant();
-        Set<Integer> playerIds = Set.copyOf(playerIdMap.keySet());
-        if (playerIds.isEmpty()) {
-            LOG.debug("No players connected");
-            return;
-        }
-
-        Map<Integer, Set<LeaderboardRating>> playerIdRatingMap = playerTrackerRepository.loadUpdatedLeaderboardRatings(
-                                                                                                playerIds, currentRatingUpdateTime)
-                                                                                        .stream()
-                                                                                        .collect(Collectors.groupingBy(
-                                                                                                PlayerLeaderboardRating::playerId,
-                                                                                                Collectors.mapping(
-                                                                                                        PlayerLeaderboardRating::leaderboardRating,
-                                                                                                        Collectors.toSet())));
-
-        if (playerIdRatingMap.isEmpty()) {
-            LOG.debug("No updated ratings found");
-            return;
-        }
-
-        LOG.info("Updating ratings for {} players", playerIdRatingMap.size());
-
-        playerIdRatingMap.forEach((playerId, newLeaderboardRatings) -> updatePlayer(playerId,
-                                                                                    player -> player.updateLeaderboardRatings(
-                                                                                            newLeaderboardRatings)));
+    void handleRatingUpdate(RatingUpdate ratingUpdate) {
+        LOG.debug("Updating {} rating of player id {} after game id {}", ratingUpdate.leaderboard(),
+                  ratingUpdate.playerId(), ratingUpdate.gameId());
+        updatePlayer(ratingUpdate.playerId(),
+                     player -> player.applyRatedGame(ratingUpdate.leaderboard(), ratingUpdate.newRatingMean(),
+                                                     ratingUpdate.newRatingDeviation()));
     }
 
     @Scheduled(every = "1s", skipExecutionIf = Scheduled.ApplicationNotRunning.class,

@@ -45,6 +45,15 @@ class Player {
         }
     }
 
+    /// Applies the new rating from one rated game, so the leaderboard's game count goes up by one.
+    void applyRatedGame(String leaderboard, double mean, double deviation) {
+        leaderboardRatings.compute(leaderboard, (_, current) -> new LeaderboardRating(leaderboard,
+                                                                                      current == null ?
+                                                                                      1 :
+                                                                                      current.totalGames() + 1, mean,
+                                                                                      deviation));
+    }
+
     Set<LeaderboardRating> getLeaderboardRatings() {
         return Set.copyOf(leaderboardRatings.values());
     }
