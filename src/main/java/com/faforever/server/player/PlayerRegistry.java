@@ -20,9 +20,6 @@ import com.faforever.server.player.dto.FriendOrFoe;
 import com.faforever.server.player.dto.LeaderboardRating;
 import io.micrometer.core.annotation.Timed;
 import io.micrometer.core.aop.MeterTag;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tags;
 import io.quarkus.scheduler.Scheduled;
 import io.smallrye.common.annotation.RunOnVirtualThread;
 import jakarta.annotation.PostConstruct;
@@ -76,25 +73,19 @@ class PlayerRegistry {
                           "lobby-outbound") Emitter<OutboundLobbyMessage<LobbyMessage.Server>> outboundLobbyMessageEmitter,
                    Clock clock, PlayerTrackerRepository playerTrackerRepository,
                    @ConfigProperty(name = "faf.default-channel-name",
-                                  defaultValue = "#aeolus") String defaultChannelName, MeterRegistry meterRegistry) {
+                                   defaultValue = "#aeolus") String defaultChannelName, PlayerMetrics playerMetrics) {
         this.geoIpService = geoIpService;
         this.playerConnectionsRequestEmitter = playerConnectionsRequestEmitter;
         this.outboundLobbyMessageEmitter = outboundLobbyMessageEmitter;
         this.clock = clock;
         this.playerTrackerRepository = playerTrackerRepository;
         this.defaultChannelName = defaultChannelName;
-        this.playerIdMap = meterRegistry.gaugeMapSize("faf.players", Tags.of("state", "online"),
-                                                      new ConcurrentHashMap<>());
-        this.dirtyPlayerInfoIdMap = meterRegistry.gaugeMapSize("faf.players", Tags.of("state", "dirty"),
-                                                               new ConcurrentHashMap<>());
-        this.sessionMap = meterRegistry.gaugeMapSize("faf.sessions", Tags.of("state", "online"),
-                                                     new ConcurrentHashMap<>());
-        Gauge.builder("faf.sessions", () -> sessionMap.values()
-                                                      .stream()
-                                                      .map(SessionDetails::getExpirationTime)
-                                                      .filter(instant -> instant.isAfter(clock.instant()))
-                                                      .count())
-             .tag("state", "expired").register(meterRegistry);
+        this.playerIdMap = new ConcurrentHashMap<>();
+        this.dirtyPlayerInfoIdMap = new ConcurrentHashMap<>();
+        this.sessionMap = new ConcurrentHashMap<>();
+        playerMetrics.monitorOnlinePlayers(playerIdMap);
+        playerMetrics.monitorDirtyPlayers(dirtyPlayerInfoIdMap);
+        playerMetrics.monitorSessions(sessionMap);
     }
 
     @PostConstruct

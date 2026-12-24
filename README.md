@@ -109,8 +109,9 @@ ratings, their IP address is stored, and their country is resolved from that IP.
 When all sessions for a player disconnect or expire, a `PlayerInfo` snapshot with state `OFFLINE` is recorded as dirty
 and the player is removed from memory; the offline update is then broadcast to other clients by the next batch.
 
-The sizes of these maps are exposed as Micrometer gauges (`faf.players` with `state=online|dirty`, `faf.sessions` with
-`state=online|expired`).
+`PlayerMetrics` exposes these maps as Micrometer gauges: `faf.players` with `state=online|dirty` (map sizes), and
+`faf.sessions` with `state=online` (all tracked sessions) and `state=expired` (sessions past their expiry that the next
+expiry sweep will remove).
 
 ### Player Country Detection
 
