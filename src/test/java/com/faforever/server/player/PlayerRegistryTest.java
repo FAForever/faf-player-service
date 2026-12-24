@@ -15,10 +15,8 @@ import com.faforever.server.message.service.RatingUpdate;
 import com.faforever.server.player.dto.Avatar;
 import com.faforever.server.player.dto.FriendOrFoe;
 import com.faforever.server.player.dto.LeaderboardRating;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.component.QuarkusComponentTest;
-import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
@@ -43,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -83,12 +82,25 @@ class PlayerRegistryTest {
     private Emitter<Map<String, String>> playerConnectionsRequestEmitter;
     @InjectMock
     private Emitter<OutboundLobbyMessage<LobbyMessage.Server>> outboundLobbyMessageEmitter;
+    @InjectMock
+    private PlayerMetrics playerMetrics;
 
     @Test
     void testExistingPlayersRegistered() {
         assertThat(playerRegistry.getDirtyPlayerInfoIdMap().keySet(), hasSize(0));
 
         verify(playerConnectionsRequestEmitter).send(Map.of());
+    }
+
+    @Test
+    void testMapsMonitored() {
+        // Calling the bean first creates it, which is when the maps are registered.
+        Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
+        Map<Long, PlayerRegistry.SessionDetails> sessions = playerRegistry.getSessionMap();
+
+        verify(playerMetrics).monitorOnlinePlayers(any());
+        verify(playerMetrics).monitorDirtyPlayers(dirtyPlayers);
+        verify(playerMetrics).monitorSessions(sessions);
     }
 
     @Nested
@@ -479,9 +491,6 @@ class PlayerRegistryTest {
             assertTrue(player.hasSession(SESSION_ID));
         }
     }
-
-    @ApplicationScoped
-    static class TestMeterRegistry extends SimpleMeterRegistry {}
 
     static class ClockProducer {
         @Produces
