@@ -32,6 +32,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Emitter;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 
 import java.time.Clock;
@@ -48,6 +49,9 @@ import java.util.stream.Collectors;
 @Slf4j
 @ApplicationScoped
 class PlayerRegistry {
+
+    // Length of login.user_agent. The client chooses the value, and a longer one would fail the update and the login.
+    private static final int MAX_USER_AGENT_LENGTH = 50;
 
     private final GeoIpService geoIpService;
 
@@ -100,22 +104,27 @@ class PlayerRegistry {
     void handlePlayerSessionStatus(@MeterTag(key = "state",
                                              resolver = PlayerSessionStateResolver.class) PlayerSessionState playerSessionStatus) {
         switch (playerSessionStatus.state()) {
-            case PlayerSessionState.State.New(Duration secondsToExpiry) -> {
+            case PlayerSessionState.State.New(
+                    Duration secondsToExpiry, PlayerSessionState.UserAgent userAgent
+            ) -> {
                 Player player = registerPlayerSession(playerSessionStatus.sessionId(), playerSessionStatus.playerId(),
-                                                      playerSessionStatus.ipAddress(), secondsToExpiry);
+                                                      playerSessionStatus.ipAddress(), userAgent, secondsToExpiry);
 
                 sendWelcomeMessages(playerSessionStatus.sessionId(), player);
                 LOG.info("Registered new session");
             }
 
-            case PlayerSessionState.State.Existing(Duration secondsToExpiry) ->
+            case PlayerSessionState.State.Existing(
+                    Duration secondsToExpiry, PlayerSessionState.UserAgent userAgent
+            ) ->
                     registerPlayerSession(playerSessionStatus.sessionId(), playerSessionStatus.playerId(),
-                                          playerSessionStatus.ipAddress(), secondsToExpiry);
+                                          playerSessionStatus.ipAddress(), userAgent, secondsToExpiry);
             case PlayerSessionState.State.Gone() -> unregisterSession(playerSessionStatus.sessionId());
         }
     }
 
-    private Player registerPlayerSession(long sessionId, int playerId, String ipAddress, Duration secondsToExpiry) {
+    private Player registerPlayerSession(long sessionId, int playerId, String ipAddress,
+                                         PlayerSessionState.@Nullable UserAgent userAgent, Duration secondsToExpiry) {
         LOG.debug("Registering session");
         SessionDetails sessionDetails = sessionMap.computeIfAbsent(sessionId, _ -> new SessionDetails(playerId,
                                                                                                       clock.instant()
@@ -128,25 +137,35 @@ class PlayerRegistry {
 
         return playerIdMap.compute(playerId, (id, player) -> {
             if (player == null) {
-                player = initializePlayer(id, ipAddress);
+                player = initializePlayer(id, ipAddress, userAgent);
             }
             player.addSession(sessionId);
             return player;
         });
     }
 
-    private Player initializePlayer(int playerId, String ipAddress) {
+    private Player initializePlayer(int playerId, String ipAddress,
+                                    PlayerSessionState.@Nullable UserAgent userAgent) {
         Player player = playerTrackerRepository.loadPlayer(playerId)
                                                .orElseThrow(() -> new IllegalStateException(
                                                        "No user with id %d".formatted(playerId)));
 
         playerTrackerRepository.updatePlayerIpAddress(playerId, ipAddress);
+        if (userAgent != null) {
+            playerTrackerRepository.updatePlayerUserAgent(playerId, truncateUserAgent(userAgent.agent()));
+        }
 
         Collection<LeaderboardRating> leaderboardRatings = playerTrackerRepository.loadPlayerRatings(playerId);
 
         player.updateLeaderboardRatings(leaderboardRatings);
         player.setCountry(geoIpService.findCountry(ipAddress));
         return player;
+    }
+
+    private static @Nullable String truncateUserAgent(@Nullable String agent) {
+        return agent == null || agent.length() <= MAX_USER_AGENT_LENGTH ?
+               agent :
+               agent.substring(0, MAX_USER_AGENT_LENGTH);
     }
 
     private void sendWelcomeMessages(long sessionId, Player player) {

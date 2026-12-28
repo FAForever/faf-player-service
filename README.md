@@ -104,7 +104,8 @@ The `PlayerRegistry` maintains concurrent in-memory maps of online players and a
   broadcast.
 
 When a player's first session is registered, the player is loaded from the database along with their leaderboard
-ratings, their IP address is stored, and their country is resolved from that IP.
+ratings, their IP address and the user agent of their client (`login.user_agent`, cut to 50 characters) are stored, and
+their country is resolved from that IP.
 
 When all sessions for a player disconnect or expire, a `PlayerInfo` snapshot with state `OFFLINE` is recorded as dirty
 and the player is removed from memory; the offline update is then broadcast to other clients by the next batch.

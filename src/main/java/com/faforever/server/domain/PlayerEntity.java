@@ -24,6 +24,9 @@ public class PlayerEntity extends AbstractEntity {
     @Column(name = "ip")
     private String ip;
 
+    @Column(name = "user_agent")
+    private @Nullable String userAgent;
+
     @ManyToOne
     @JoinTable(
             name = "clan_membership",

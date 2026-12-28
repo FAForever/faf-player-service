@@ -97,7 +97,7 @@ abstract class IntegrationTestBase {
     }
 
     static String sessionState(int playerId, long sessionId, String state) {
-        String expiry = state.equals("gone") ? "" : ", \"seconds_to_expiry\": 300";
+        String expiry = state.equals("gone") ? "" : ", \"seconds_to_expiry\": 300, \"user_agent\": {\"agent\": \"faf-client\", \"version\": \"2.0\"}";
         return """
                {
                    "player_id": %d,

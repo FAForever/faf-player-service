@@ -315,12 +315,13 @@ public class ClientMessageSerializationTest {
                              "ip_address": "127.0.0.1",
                     "state": {
                       "@type": "new",
-                      "seconds_to_expiry": 120
+                      "seconds_to_expiry": 120,
+                      "user_agent": {"agent": "faf-client", "version": "2.0"}
                     }
                 }
                 """;
         PlayerSessionState expectedNew = new PlayerSessionState(1, 2, "127.0.0.1", new PlayerSessionState.State.New(
-                Duration.ofMinutes(2)));
+                Duration.ofMinutes(2), new PlayerSessionState.UserAgent("faf-client", "2.0")));
         assertEquals(expectedNew, jsonMapper.readValue(newJson, PlayerSessionState.class));
 
         String existingJson = """
@@ -336,7 +337,7 @@ public class ClientMessageSerializationTest {
                 """;
         PlayerSessionState expectedExisting = new PlayerSessionState(1, 2, "127.0.0.1",
                                                                      new PlayerSessionState.State.Existing(
-                                                                             Duration.ofMinutes(2)));
+                                                                             Duration.ofMinutes(2), null));
         assertEquals(expectedExisting, jsonMapper.readValue(existingJson, PlayerSessionState.class));
 
         String goneJson = """

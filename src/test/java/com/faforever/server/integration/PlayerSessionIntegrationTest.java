@@ -57,7 +57,8 @@ class PlayerSessionIntegrationTest extends IntegrationTestBase {
                                 JSONCompareMode.LENIENT);
 
         assertTrue(testDatabase.exists(PlayerEntity.class, Restrict.all(_PlayerEntity.id.equalTo(1),
-                                                                        _PlayerEntity.ip.equalTo("127.0.0.1"))));
+                                                                        _PlayerEntity.ip.equalTo("127.0.0.1"),
+                                                                        _PlayerEntity.userAgent.equalTo("faf-client"))));
     }
 
     @Test

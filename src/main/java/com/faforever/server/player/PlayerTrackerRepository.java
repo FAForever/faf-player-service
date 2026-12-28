@@ -6,6 +6,7 @@ import com.faforever.server.player.dto.LeaderboardRating;
 import jakarta.data.repository.Query;
 import jakarta.data.repository.Repository;
 import jakarta.transaction.Transactional;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
@@ -49,4 +50,7 @@ interface PlayerTrackerRepository {
 
     @Query("update PlayerEntity p set p.ip = :ipAddress where p.id = :playerId")
     void updatePlayerIpAddress(int playerId, String ipAddress);
+
+    @Query("update PlayerEntity p set p.userAgent = :userAgent where p.id = :playerId")
+    void updatePlayerUserAgent(int playerId, @Nullable String userAgent);
 }

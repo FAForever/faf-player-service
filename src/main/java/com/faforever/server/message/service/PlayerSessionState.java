@@ -27,11 +27,15 @@ public record PlayerSessionState(
                    @JsonSubTypes.Type(value = State.Gone.class, name = "gone"),})
     public sealed interface State {
 
-        record New(@JsonFormat(shape = JsonFormat.Shape.NUMBER_INT) Duration secondsToExpiry) implements State {}
+        record New(@JsonFormat(shape = JsonFormat.Shape.NUMBER_INT) Duration secondsToExpiry,
+                   @Nullable UserAgent userAgent) implements State {}
 
-        record Existing(@JsonFormat(shape = JsonFormat.Shape.NUMBER_INT) Duration secondsToExpiry) implements State {}
+        record Existing(@JsonFormat(shape = JsonFormat.Shape.NUMBER_INT) Duration secondsToExpiry,
+                        @Nullable UserAgent userAgent) implements State {}
 
         record Gone() implements State {}
 
     }
+
+    public record UserAgent(@Nullable String agent, @Nullable String version) {}
 }
