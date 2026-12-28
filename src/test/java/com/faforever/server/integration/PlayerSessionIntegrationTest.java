@@ -58,8 +58,7 @@ class PlayerSessionIntegrationTest extends IntegrationTestBase {
 
         assertTrue(testDatabase.exists(PlayerEntity.class, Restrict.all(_PlayerEntity.id.equalTo(1),
                                                                         _PlayerEntity.ip.equalTo("127.0.0.1"),
-                                                                        _PlayerEntity.userAgent.equalTo("faf-client"),
-                                                                        _PlayerEntity.lastLogin.notNull())));
+                                                                        _PlayerEntity.userAgent.equalTo("faf-client"))));
     }
 
     @Test
@@ -81,8 +80,6 @@ class PlayerSessionIntegrationTest extends IntegrationTestBase {
 
         rabbit.clientMessages().assertNoMessage(OUTBOUND, Duration.ofMillis(500));
         assertTrue(playerTracker.hasSession(sessionId));
-        assertTrue(testDatabase.exists(PlayerEntity.class, Restrict.all(_PlayerEntity.id.equalTo(1),
-                                                                        _PlayerEntity.lastLogin.isNull())));
     }
 
     @Test

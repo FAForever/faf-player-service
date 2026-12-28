@@ -123,7 +123,6 @@ class PlayerRegistryTest {
 
             verify(playerTrackerRepository).updatePlayerIpAddress(PLAYER_ID, IP_ADDRESS);
             verify(playerTrackerRepository).updatePlayerUserAgent(PLAYER_ID, "faf-client");
-            verify(playerTrackerRepository).updatePlayerLastLogin(PLAYER_ID);
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, null, COUNTRY, Map.of(), null);
 
@@ -359,20 +358,6 @@ class PlayerRegistryTest {
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.Existing(
                                                                                    Duration.ofSeconds(1), USER_AGENT)));
-        }
-
-        @Test
-        void testExistingSessionIsNotALogin() {
-            verify(playerTrackerRepository, never()).updatePlayerLastLogin(anyInt());
-        }
-
-        @Test
-        void testFurtherNewSessionIsALogin() {
-            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID + 1, IP_ADDRESS,
-                                                                            new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1), USER_AGENT)));
-
-            verify(playerTrackerRepository).updatePlayerLastLogin(PLAYER_ID);
         }
 
         @Test

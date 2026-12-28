@@ -107,9 +107,6 @@ When a player's first session is registered, the player is loaded from the datab
 ratings, their IP address and the user agent of their client (`login.user_agent`, cut to 50 characters) are stored, and
 their country is resolved from that IP.
 
-Every new session also sets `login.last_login`. Existing sessions do not, because the broker sends them again whenever
-this service restarts.
-
 When all sessions for a player disconnect or expire, a `PlayerInfo` snapshot with state `OFFLINE` is recorded as dirty
 and the player is removed from memory; the offline update is then broadcast to other clients by the next batch.
 
