@@ -109,6 +109,8 @@ class PlayerRegistry {
             ) -> {
                 Player player = registerPlayerSession(playerSessionStatus.sessionId(), playerSessionStatus.playerId(),
                                                       playerSessionStatus.ipAddress(), userAgent, secondsToExpiry);
+                // Not for existing sessions, which the broker sends again when this service restarts.
+                playerTrackerRepository.updatePlayerLastLogin(playerSessionStatus.playerId());
 
                 sendWelcomeMessages(playerSessionStatus.sessionId(), player);
                 LOG.info("Registered new session");

@@ -53,4 +53,7 @@ interface PlayerTrackerRepository {
 
     @Query("update PlayerEntity p set p.userAgent = :userAgent where p.id = :playerId")
     void updatePlayerUserAgent(int playerId, @Nullable String userAgent);
+
+    @Query("update PlayerEntity p set p.lastLogin = instant where p.id = :playerId")
+    void updatePlayerLastLogin(int playerId);
 }

@@ -11,6 +11,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
+
 @Getter
 @Entity
 @Table(name = "login")
@@ -26,6 +28,9 @@ public class PlayerEntity extends AbstractEntity {
 
     @Column(name = "user_agent")
     private @Nullable String userAgent;
+
+    @Column(name = "last_login")
+    private @Nullable Instant lastLogin;
 
     @ManyToOne
     @JoinTable(
