@@ -50,9 +50,6 @@ import java.util.stream.Collectors;
 @ApplicationScoped
 class PlayerRegistry {
 
-    // Length of login.user_agent. The client chooses the value, and a longer one would fail the update and the login.
-    private static final int MAX_USER_AGENT_LENGTH = 50;
-
     private final GeoIpService geoIpService;
 
     private final Emitter<Map<String, String>> playerConnectionsRequestEmitter;
@@ -152,7 +149,7 @@ class PlayerRegistry {
 
         playerTrackerRepository.updatePlayerIpAddress(playerId, ipAddress);
         if (userAgent != null) {
-            playerTrackerRepository.updatePlayerUserAgent(playerId, truncateUserAgent(userAgent.agent()));
+            playerTrackerRepository.updatePlayerUserAgent(playerId, userAgent.agent());
         }
 
         Collection<LeaderboardRating> leaderboardRatings = playerTrackerRepository.loadPlayerRatings(playerId);
@@ -160,12 +157,6 @@ class PlayerRegistry {
         player.updateLeaderboardRatings(leaderboardRatings);
         player.setCountry(geoIpService.findCountry(ipAddress));
         return player;
-    }
-
-    private static @Nullable String truncateUserAgent(@Nullable String agent) {
-        return agent == null || agent.length() <= MAX_USER_AGENT_LENGTH ?
-               agent :
-               agent.substring(0, MAX_USER_AGENT_LENGTH);
     }
 
     private void sendWelcomeMessages(long sessionId, Player player) {

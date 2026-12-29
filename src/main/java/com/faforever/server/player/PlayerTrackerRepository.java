@@ -51,6 +51,7 @@ interface PlayerTrackerRepository {
     @Query("update PlayerEntity p set p.ip = :ipAddress where p.id = :playerId")
     void updatePlayerIpAddress(int playerId, String ipAddress);
 
-    @Query("update PlayerEntity p set p.userAgent = :userAgent where p.id = :playerId")
+    // The client chooses the user agent. One longer than the column would fail the update and with it the login.
+    @Query("update PlayerEntity p set p.userAgent = substring(:userAgent, 1, 50) where p.id = :playerId")
     void updatePlayerUserAgent(int playerId, @Nullable String userAgent);
 }

@@ -149,13 +149,6 @@ class PlayerRegistryTest {
         }
 
         @Test
-        void testRegisterSessionTruncatesLongUserAgent() {
-            registerWithUserAgent(new PlayerSessionState.UserAgent("a".repeat(51), "2.0"));
-
-            verify(playerTrackerRepository).updatePlayerUserAgent(PLAYER_ID, "a".repeat(50));
-        }
-
-        @Test
         void testRegisterSessionClearsUserAgentClientDidNotSend() {
             registerWithUserAgent(new PlayerSessionState.UserAgent(null, null));
 
