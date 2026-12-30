@@ -117,7 +117,9 @@ Tests are in `src/test/java/com/faforever/server/`, in the same package as the c
       covers
       each message's happy path, and `ServiceContractIntegrationTest` pins the JSON other services see. The client
       contract (published JSON schemas) is checked in `LobbySchemaRegistrarTest`; add a case there for a new or changed
-      message.
+      message. It validates the application's own server messages, serialized with its `JsonMapper`, against the
+      outbound schemas: add every new server message (and its variants) to `OUTBOUND_MESSAGES`, which a test requires to
+      cover every published outbound schema.
 - The scheduler is disabled in the `%test` profile. Call the scheduled methods (`sendUpdateForDirtyPlayers`,
   `removeExpiredSessions`) directly when a test needs them; integration tests go
   through `PlayerRegistryTestAccess`, and add to it what they need.

@@ -3,6 +3,7 @@ package com.faforever.server.message.utility;
 import com.faforever.server.jackson.JacksonCustomizer;
 import com.faforever.server.message.client.AdminMessage;
 import com.faforever.server.message.client.ConnectionMessage;
+import com.faforever.server.message.client.LobbyMessage;
 import com.faforever.server.message.client.SocialMessage;
 import com.faforever.server.message.client.dto.AvatarInfo;
 import com.faforever.server.message.client.dto.LeaderboardStats;
@@ -16,9 +17,12 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import io.quarkus.jackson.runtime.JsonMapperProducer;
 import io.quarkus.test.component.QuarkusComponentTest;
+import io.quarkus.test.component.SkipInject;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.FieldSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -224,44 +228,7 @@ public class LobbySchemaRegistrarTest {
                                           """);
     }
 
-    // Serialized from the application's own message types, so these check what it actually sends.
-
-    @Test
-    void testLoginSuccessResponse() {
-        assertValidOutbound("connection", "welcome", jsonMapper.writeValueAsString(
-                new ConnectionMessage.LoginSuccessResponse(ONLINE_PLAYER, Instant.now())));
-    }
-
-    @Test
-    void testPlayerInfoList() {
-        assertValidOutbound("social", "player_info", jsonMapper.writeValueAsString(
-                new SocialMessage.PlayerInfoList(List.of(ONLINE_PLAYER, OFFLINE_PLAYER))));
-    }
-
-    @Test
-    void testSocialInfo() {
-        assertValidOutbound("social", "social", jsonMapper.writeValueAsString(
-                new SocialMessage.SocialInfo(Set.of("#aeolus", "#TEST_clan"), Set.of(2), Set.of(3))));
-    }
-
-    @Test
-    void testAvatarInfoList() {
-        assertValidOutbound("social", "avatar", jsonMapper.writeValueAsString(new SocialMessage.AvatarInfoList("req-9",
-                                                                                                               List.of(new AvatarInfo(
-                                                                                                                       "http://avatar.url/avatar.png",
-                                                                                                                       "My Avatar")))));
-    }
-
-    @Test
-    void testNoticeInfo() {
-        List<AdminMessage.NoticeInfo> notices = List.of(
-                new AdminMessage.NoticeInfo("Server restart", AdminMessage.Style.INFO),
-                new AdminMessage.NoticeInfo(null, AdminMessage.Style.KICK),
-                new AdminMessage.NoticeInfo(null, AdminMessage.Style.KILL));
-        for (AdminMessage.NoticeInfo notice : notices) {
-            assertValidOutbound("admin", "notice", jsonMapper.writeValueAsString(notice));
-        }
-    }
+    // ---- Outbound: hand-written JSON ----
 
     @Test
     void testPlayerInfoRejectsMalformedRating() {
@@ -276,6 +243,158 @@ public class LobbySchemaRegistrarTest {
                                                                        }]
                                                                    }
                                                                    """);
+    }
+
+    @Test
+    void testPlayerInfoRejectsUnknownState() {
+        assertInvalid(Direction.OUTBOUND, "social", "player_info", """
+                                                                   {
+                                                                       "command": "player_info",
+                                                                       "players": [{
+                                                                           "id": 1,
+                                                                           "login": "test",
+                                                                           "country": "",
+                                                                           "ratings": {},
+                                                                           "state": "online"
+                                                                       }]
+                                                                   }
+                                                                   """);
+    }
+
+    @Test
+    void testPlayerInfoRejectsPlayerWithoutId() {
+        assertInvalid(Direction.OUTBOUND, "social", "player_info", """
+                                                                   {
+                                                                       "command": "player_info",
+                                                                       "players": [{"login": "test", "country": "", "ratings": {}}]
+                                                                   }
+                                                                   """);
+    }
+
+    @Test
+    void testWelcomeRejectsMissingPlayer() {
+        assertInvalid(Direction.OUTBOUND, "connection", "welcome", """
+                                                                   {"command": "welcome", "current_time": "2026-01-02T03:04:05Z"}
+                                                                   """);
+    }
+
+    @Test
+    void testWelcomeRejectsNumericCurrentTime() {
+        assertInvalid(Direction.OUTBOUND, "connection", "welcome", """
+                                                                   {
+                                                                       "command": "welcome",
+                                                                       "me": {"id": 1, "login": "test", "country": "", "ratings": {}},
+                                                                       "current_time": 1767323045
+                                                                   }
+                                                                   """);
+    }
+
+    @Test
+    void testSocialRejectsStringFriendIds() {
+        assertInvalid(Direction.OUTBOUND, "social", "social", """
+                                                              {
+                                                                  "command": "social",
+                                                                  "channels": [],
+                                                                  "autojoin": [],
+                                                                  "friends": ["2"],
+                                                                  "foes": [],
+                                                                  "power": 0
+                                                              }
+                                                              """);
+    }
+
+    @Test
+    void testSocialRejectsMissingAutojoin() {
+        assertInvalid(Direction.OUTBOUND, "social", "social", """
+                                                              {"command": "social", "channels": [], "friends": [], "foes": [], "power": 0}
+                                                              """);
+    }
+
+    @Test
+    void testAvatarListRejectsAvatarsInsteadOfAvatarlist() {
+        assertInvalid(Direction.OUTBOUND, "social", "avatar", """
+                                                              {"command": "avatar", "request_id": "req-1", "avatars": []}
+                                                              """);
+    }
+
+    @Test
+    void testAvatarListRejectsDescriptionInsteadOfTooltip() {
+        assertInvalid(Direction.OUTBOUND, "social", "avatar", """
+                                                              {
+                                                                  "command": "avatar",
+                                                                  "request_id": "req-1",
+                                                                  "avatarlist": [{"url": "http://avatar.url/avatar.png", "description": "My Avatar"}]
+                                                              }
+                                                              """);
+    }
+
+    @Test
+    void testNoticeRejectsUnknownStyle() {
+        assertInvalid(Direction.OUTBOUND, "admin", "notice", """
+                                                             {"command": "notice", "text": "Server restart", "style": "warning"}
+                                                             """);
+    }
+
+    @Test
+    void testNoticeRejectsMissingStyle() {
+        assertInvalid(Direction.OUTBOUND, "admin", "notice", """
+                                                             {"command": "notice", "text": "Server restart"}
+                                                             """);
+    }
+
+    // ---- Outbound: the application's own messages, serialized with its JsonMapper ----
+
+    /// A server message with the route and command it is published under.
+    private record OutboundCase(
+            String route,
+            String command,
+            LobbyMessage.Server message
+    ) {}
+
+    private static final Instant CURRENT_TIME = Instant.parse("2026-01-02T03:04:05.123Z");
+    private static final AvatarInfo AVATAR = new AvatarInfo("http://avatar.url/avatar.png", "My Avatar");
+
+    private static final List<OutboundCase> OUTBOUND_MESSAGES = List.of(
+            new OutboundCase("connection", "welcome",
+                             new ConnectionMessage.LoginSuccessResponse(ONLINE_PLAYER, CURRENT_TIME)),
+            new OutboundCase("connection", "welcome",
+                             new ConnectionMessage.LoginSuccessResponse(OFFLINE_PLAYER, CURRENT_TIME)),
+            new OutboundCase("social", "player_info",
+                             new SocialMessage.PlayerInfoList(List.of(ONLINE_PLAYER, OFFLINE_PLAYER))),
+            new OutboundCase("social", "player_info", new SocialMessage.PlayerInfoList(List.of())),
+            new OutboundCase("social", "social",
+                             new SocialMessage.SocialInfo(Set.of("#aeolus", "#TEST_clan"), Set.of(2), Set.of(3))),
+            new OutboundCase("social", "social", new SocialMessage.SocialInfo(Set.of(), Set.of(), Set.of())),
+            new OutboundCase("social", "avatar", new SocialMessage.AvatarInfoList("req-9", List.of(AVATAR))),
+            new OutboundCase("social", "avatar", new SocialMessage.AvatarInfoList("req-9", List.of())),
+            new OutboundCase("admin", "notice", new AdminMessage.NoticeInfo("Server restart", AdminMessage.Style.INFO)),
+            new OutboundCase("admin", "notice", new AdminMessage.NoticeInfo("Failed", AdminMessage.Style.ERROR)),
+            new OutboundCase("admin", "notice", new AdminMessage.NoticeInfo(null, AdminMessage.Style.KICK)),
+            new OutboundCase("admin", "notice", new AdminMessage.NoticeInfo(null, AdminMessage.Style.KILL)));
+
+    @ParameterizedTest
+    @FieldSource("OUTBOUND_MESSAGES")
+    void testSerializedOutboundMessageMatchesSchema(@SkipInject OutboundCase outboundCase) {
+        assertValid(Direction.OUTBOUND, outboundCase.route(), outboundCase.command(),
+                    jsonMapper.writeValueAsString(outboundCase.message()));
+    }
+
+    /// A new server message gets a published schema from its `@JsonSubTypes` entry alone, so this makes sure it is
+    /// also added to [#OUTBOUND_MESSAGES].
+    @Test
+    void testEveryOutboundSchemaHasSerializedCase() {
+        Set<String> outboundSchemas = lobbySchemaRegistrar.getLobbySchemaDetails()
+                                                          .stream()
+                                                          .filter(details -> details.direction() == Direction.OUTBOUND)
+                                                          .map(details -> key(details.direction(), details.route(),
+                                                                              details.command()))
+                                                          .collect(Collectors.toSet());
+        Set<String> covered = OUTBOUND_MESSAGES.stream()
+                                               .map(outboundCase -> key(Direction.OUTBOUND, outboundCase.route(),
+                                                                        outboundCase.command()))
+                                               .collect(Collectors.toSet());
+
+        assertEquals(outboundSchemas, covered);
     }
 
     private void assertValid(String route, String command, String json) {
