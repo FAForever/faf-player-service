@@ -42,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -68,6 +70,7 @@ class PlayerRegistryTest {
 
     private static final Avatar AVATAR = new Avatar(AVATAR_URL, AVATAR_DESCRIPTION);
     private static final String IP_ADDRESS = "127.0.0.1";
+    private static final PlayerSessionState.UserAgent USER_AGENT = new PlayerSessionState.UserAgent("faf-client", "2.0");
     private static final Instant INSTANT = Instant.now();
     private static final String COUNTRY = "USA";
 
@@ -116,9 +119,10 @@ class PlayerRegistryTest {
             Duration secondsToExpiry = Duration.ofSeconds(1);
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   secondsToExpiry)));
+                                                                                   secondsToExpiry, USER_AGENT)));
 
             verify(playerTrackerRepository).updatePlayerIpAddress(PLAYER_ID, IP_ADDRESS);
+            verify(playerTrackerRepository).updatePlayerUserAgent(PLAYER_ID, "faf-client");
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, null, COUNTRY, Map.of(), null);
 
@@ -145,6 +149,29 @@ class PlayerRegistryTest {
         }
 
         @Test
+        void testRegisterSessionClearsUserAgentClientDidNotSend() {
+            registerWithUserAgent(new PlayerSessionState.UserAgent(null, null));
+
+            verify(playerTrackerRepository).updatePlayerUserAgent(PLAYER_ID, null);
+        }
+
+        @Test
+        void testRegisterSessionKeepsUserAgentWhenStateHasNone() {
+            registerWithUserAgent(null);
+
+            verify(playerTrackerRepository, never()).updatePlayerUserAgent(anyInt(), any());
+        }
+
+        private void registerWithUserAgent(PlayerSessionState.UserAgent userAgent) {
+            when(playerTrackerRepository.loadPlayer(PLAYER_ID)).thenReturn(
+                    Optional.of(new Player(PLAYER_ID, PLAYER_NAME, null, null, null)));
+
+            playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
+                                                                            new PlayerSessionState.State.New(
+                                                                                   Duration.ofSeconds(1), userAgent)));
+        }
+
+        @Test
         void testRegisterSessionAsModerator() {
             when(playerTrackerRepository.loadPlayer(PLAYER_ID)).thenReturn(
                     Optional.of(new Player(PLAYER_ID, PLAYER_NAME, null, null, null)));
@@ -154,7 +181,7 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
 
             SocialMessage.SocialInfo expectedSocialInfo = new SocialMessage.SocialInfo(Set.of("#aeolus", "#moderators"),
                                                                                        Set.of(), Set.of());
@@ -170,7 +197,7 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, CLAN_TAG, null, COUNTRY, Map.of(),
                                                            null);
@@ -196,7 +223,7 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
 
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, AVATAR_INFO, COUNTRY, Map.of(),
                                                            null);
@@ -226,7 +253,7 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
 
             SocialMessage.SocialInfo expectedSocialInfo = new SocialMessage.SocialInfo(Set.of("#aeolus"), Set.of(3),
                                                                                        Set.of(4));
@@ -244,9 +271,10 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
 
             verify(playerTrackerRepository).updatePlayerIpAddress(PLAYER_ID, IP_ADDRESS);
+            verify(playerTrackerRepository).updatePlayerUserAgent(PLAYER_ID, "faf-client");
 
             Map<Integer, PlayerInfo> dirtyPlayers = playerRegistry.getDirtyPlayerInfoIdMap();
             PlayerInfo expectedPlayerInfo = new PlayerInfo(PLAYER_ID, PLAYER_NAME, null, null, COUNTRY,
@@ -270,7 +298,7 @@ class PlayerRegistryTest {
         void testRegisterSessionBadId() {
             assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                           new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
+                                           new PlayerSessionState.State.New(Duration.ofSeconds(1), USER_AGENT))));
         }
 
         @Test
@@ -322,7 +350,7 @@ class PlayerRegistryTest {
 
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.Existing(
-                                                                                   Duration.ofSeconds(1))));
+                                                                                   Duration.ofSeconds(1), USER_AGENT)));
         }
 
         @Test
@@ -331,20 +359,20 @@ class PlayerRegistryTest {
                     Optional.of(new Player(PLAYER_ID + 2, "other", null, null, null)));
             assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(2, SESSION_ID, IP_ADDRESS,
-                                           new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
+                                           new PlayerSessionState.State.New(Duration.ofSeconds(1), USER_AGENT))));
             assertThrows(IllegalStateException.class, () -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(2, SESSION_ID, IP_ADDRESS,
-                                           new PlayerSessionState.State.Existing(Duration.ofSeconds(1)))));
+                                           new PlayerSessionState.State.Existing(Duration.ofSeconds(1), USER_AGENT))));
         }
 
         @Test
         void testDoubleRegistrationDoesNotThrowWhenSamePlayer() {
             assertDoesNotThrow(() -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                           new PlayerSessionState.State.New(Duration.ofSeconds(1)))));
+                                           new PlayerSessionState.State.New(Duration.ofSeconds(1), USER_AGENT))));
             assertDoesNotThrow(() -> playerRegistry.handlePlayerSessionStatus(
                     new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
-                                           new PlayerSessionState.State.Existing(Duration.ofSeconds(1)))));
+                                           new PlayerSessionState.State.Existing(Duration.ofSeconds(1), USER_AGENT))));
         }
 
         @Test
@@ -377,7 +405,7 @@ class PlayerRegistryTest {
             long newSessionId = 2;
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, newSessionId, IP_ADDRESS,
                                                                             new PlayerSessionState.State.New(
-                                                                                   secondsToExpiry)));
+                                                                                   secondsToExpiry, USER_AGENT)));
 
             assertTrue(playerRegistry.getDirtyPlayerInfoIdMap().containsKey(PLAYER_ID));
 
@@ -471,7 +499,7 @@ class PlayerRegistryTest {
         void testExpiredSession() {
             playerRegistry.handlePlayerSessionStatus(new PlayerSessionState(PLAYER_ID, SESSION_ID, IP_ADDRESS,
                                                                             new PlayerSessionState.State.Existing(
-                                                                                   Duration.ofNanos(-1))));
+                                                                                   Duration.ofNanos(-1), USER_AGENT)));
 
             playerRegistry.removeExpiredSessions();
 

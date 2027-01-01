@@ -84,7 +84,11 @@ class ServiceContractIntegrationTest extends IntegrationTestBase {
                                        "player_id": 1,
                                        "session_id": %d,
                                        "ip_address": "127.0.0.1",
-                                       "state": {"@type": "new", "seconds_to_expiry": 300}
+                                       "state": {
+                                           "@type": "new",
+                                           "seconds_to_expiry": 300,
+                                           "user_agent": {"agent": "faf-client", "version": "2.0"}
+                                       }
                                    }
                                    """::formatted);
     }
@@ -96,7 +100,11 @@ class ServiceContractIntegrationTest extends IntegrationTestBase {
                                        "player_id": 1,
                                        "session_id": %d,
                                        "ip_address": "127.0.0.1",
-                                       "state": {"@type": "existing", "seconds_to_expiry": 300}
+                                       "state": {
+                                           "@type": "existing",
+                                           "seconds_to_expiry": 300,
+                                           "user_agent": {"agent": "faf-client", "version": "2.0"}
+                                       }
                                    }
                                    """::formatted);
     }

@@ -57,7 +57,17 @@ class PlayerSessionIntegrationTest extends IntegrationTestBase {
                                 JSONCompareMode.LENIENT);
 
         assertTrue(testDatabase.exists(PlayerEntity.class, Restrict.all(_PlayerEntity.id.equalTo(1),
-                                                                        _PlayerEntity.ip.equalTo("127.0.0.1"))));
+                                                                        _PlayerEntity.ip.equalTo("127.0.0.1"),
+                                                                        _PlayerEntity.userAgent.equalTo(USER_AGENT))));
+    }
+
+    @Test
+    void longUserAgentIsCutToTheColumnLength() {
+        connect(1, "a".repeat(49) + "\uD83D\uDE00" + "b".repeat(10));
+
+        assertTrue(testDatabase.exists(PlayerEntity.class, Restrict.all(_PlayerEntity.id.equalTo(1),
+                                                                        _PlayerEntity.userAgent.equalTo(
+                                                                                "a".repeat(49) + "\uD83D\uDE00"))));
     }
 
     @Test

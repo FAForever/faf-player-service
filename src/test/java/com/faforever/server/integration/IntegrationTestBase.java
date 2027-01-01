@@ -27,6 +27,8 @@ abstract class IntegrationTestBase {
 
     static final String OUTBOUND = "outbound";
 
+    static final String USER_AGENT = "faf-client";
+
     private static final AtomicLong SESSION_IDS = new AtomicLong(System.currentTimeMillis());
 
     @Inject
@@ -73,19 +75,23 @@ abstract class IntegrationTestBase {
     /// Also waits until the player is dirty: the application registers the session before it sends the welcome
     /// messages and marks the player, so a following `sendUpdateForDirtyPlayers()` could otherwise miss it.
     long connect(int playerId) {
-        long sessionId = openSession(playerId, "new");
+        return connect(playerId, USER_AGENT);
+    }
+
+    long connect(int playerId, String userAgent) {
+        long sessionId = openSession(playerId, "new", userAgent);
         eventually().until(() -> playerTracker.isDirty(playerId));
         return sessionId;
     }
 
     long connectExisting(int playerId) {
-        return openSession(playerId, "existing");
+        return openSession(playerId, "existing", USER_AGENT);
     }
 
-    private long openSession(int playerId, String state) {
+    private long openSession(int playerId, String state, String userAgent) {
         long sessionId = newSessionId();
         openSessions.put(sessionId, playerId);
-        rabbit.publishToLobby("player.session.update", sessionState(playerId, sessionId, state));
+        rabbit.publishToLobby("player.session.update", sessionState(playerId, sessionId, state, userAgent));
         eventually().until(() -> playerTracker.hasSession(sessionId));
         return sessionId;
     }
@@ -97,7 +103,12 @@ abstract class IntegrationTestBase {
     }
 
     static String sessionState(int playerId, long sessionId, String state) {
-        String expiry = state.equals("gone") ? "" : ", \"seconds_to_expiry\": 300";
+        return sessionState(playerId, sessionId, state, USER_AGENT);
+    }
+
+    private static String sessionState(int playerId, long sessionId, String state, String userAgent) {
+        String expiry = state.equals("gone") ? "" : """
+                , "seconds_to_expiry": 300, "user_agent": {"agent": "%s", "version": "2.0"}""".formatted(userAgent);
         return """
                {
                    "player_id": %d,

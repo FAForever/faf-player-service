@@ -6,6 +6,7 @@ import com.faforever.server.player.dto.LeaderboardRating;
 import jakarta.data.repository.Query;
 import jakarta.data.repository.Repository;
 import jakarta.transaction.Transactional;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
@@ -49,4 +50,8 @@ interface PlayerTrackerRepository {
 
     @Query("update PlayerEntity p set p.ip = :ipAddress where p.id = :playerId")
     void updatePlayerIpAddress(int playerId, String ipAddress);
+
+    // The client chooses the user agent. One longer than the column would fail the update and with it the login.
+    @Query("update PlayerEntity p set p.userAgent = substring(:userAgent, 1, 50) where p.id = :playerId")
+    void updatePlayerUserAgent(int playerId, @Nullable String userAgent);
 }
